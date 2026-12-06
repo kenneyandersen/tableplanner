@@ -120,18 +120,21 @@ public static class SetupValidator
         foreach (var duplicate in duplicateNames)
             issues.Add(Error(IssueCode.GroupNameDuplicate, $"Group name '{duplicate.Key}' is used {duplicate.Count()} times.", duplicate.First().Id));
 
-        // The same person named twice: maybe two people with one name, maybe a mistake (listed in two groups).
+        // The same person listed twice: by their ID when they have one (the same ID is surely one person; different IDs
+        // are different people, whatever their names), otherwise by name (two people with one name, or a mistake).
         var duplicatePeople = setup.Groups
-            .SelectMany(g => g.Members.Select(m => (Group: g, Name: m.Name.Trim())))
-            .Where(x => x.Name.Length > 0)
-            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(g => g.Members.Select(m => (Group: g, Name: m.Name.Trim(), Key: m.Key?.Trim())))
+            .Where(x => x.Name.Length > 0 || x.Key is { Length: > 0 })
+            .GroupBy(x => x.Key is { Length: > 0 } key ? "id:" + key.ToLowerInvariant() : "name:" + x.Name.ToLowerInvariant())
             .Where(d => d.Count() > 1);
         foreach (var duplicate in duplicatePeople)
         {
             var groups = duplicate.Select(x => x.Group.Name).Distinct().ToList();
             var where = groups.Count == 1 ? $"in '{groups[0]}'" : $"in {string.Join(", ", groups.Select(g => $"'{g}'"))}";
-            issues.Add(Warning(IssueCode.PersonNameDuplicate,
-                $"'{duplicate.Key}' is named {duplicate.Count()} times ({where}). Two people with the same name, or one listed twice?", duplicate.First().Group.Id));
+            var first = duplicate.First();
+            issues.Add(Warning(IssueCode.PersonNameDuplicate, first.Key is { Length: > 0 } id
+                ? $"'{first.Name}' ({id}) is listed {duplicate.Count()} times ({where})."
+                : $"'{first.Name}' is named {duplicate.Count()} times ({where}). Two people with the same name, or one listed twice?", first.Group.Id));
         }
     }
 

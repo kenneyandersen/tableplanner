@@ -142,13 +142,28 @@ public static class GroupImport
                     }
                     continue;
                 }
+                // A person from a person row brings their ID, sign-up time, diet and allergies; the same person already in
+                // the group (same ID, or else same name) keeps their app ID.
                 var old = group.Members.ToList();
+                var details = (row.People ?? []).ToList();
                 group.Members = names.Select(name =>
                 {
-                    var same = old.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+                    var detail = details.FirstOrDefault(d => d.Name == name);
+                    if (detail is not null)
+                        details.Remove(detail);
+                    var same = (detail?.Key is { } key ? old.FirstOrDefault(m => string.Equals(m.Key, key, StringComparison.OrdinalIgnoreCase)) : null)
+                        ?? old.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
                     if (same is not null)
                         old.Remove(same);
-                    return new Person { Id = same?.Id ?? Guid.NewGuid(), Name = name };
+                    return new Person
+                    {
+                        Id = same?.Id ?? Guid.NewGuid(),
+                        Name = name,
+                        Key = detail?.Key ?? same?.Key,
+                        RegisteredAt = detail?.RegisteredAt ?? same?.RegisteredAt,
+                        Dietary = detail is not null ? detail.Dietary : same?.Dietary,
+                        Allergies = detail is not null ? detail.Allergies : same?.Allergies,
+                    };
                 }).ToList();
                 group.PeopleCount = Math.Max(group.PeopleCount, group.Members.Count);
             }
@@ -229,7 +244,8 @@ public static class GroupImport
     }
 
     /// <summary>The group's names in order, for noticing a change.</summary>
-    private static string NamesKey(Group group) => string.Join('|', group.Members.Select(m => m.Name));
+    // Names and what is known about each person, so a change of e.g. allergies shows as a change of the group's people.
+    private static string NamesKey(Group group) => string.Join('|', group.Members.Select(m => $"{m.Name}/{m.Key}/{m.RegisteredAt:O}/{m.Dietary}/{m.Allergies}"));
 
     private sealed record Snapshot(string Name, int PeopleCount, string? ContactPerson, string? DietaryInfo, string? Colour, string? Notes, IReadOnlyList<Guid> Preferences, Guid? ParentId, string Names)
     {

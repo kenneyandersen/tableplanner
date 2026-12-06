@@ -47,7 +47,33 @@
         else
         {
             var data = Data;
-            @* Only some rows, e.g. the sign-ups for one party out of a sheet with several; a row must match every line. *@
+            <MudText Typo="Typo.body2" Class="mb-2">
+                <b>2. What is in each column?</b> Rows can be groups (with a number of people), people (with their department,
+                team or group), or a mix. Columns set to "ignore" are not imported.
+            </MudText>
+            <div class="import-columns">
+                <table>
+                    @for (var c = 0; c < data.Header.Count; c++)
+                    {
+                        var column = c;
+                        <tr>
+                            <td><b>@(data.Header[c].Trim().Length > 0 ? data.Header[c] : $"Column {c + 1}")</b></td>
+                            <td class="mud-text-secondary">@Shorten(string.Join(", ", data.Rows.Select(r => r.Cell(column).Trim()).Where(v => v.Length > 0).Distinct().Take(3)))</td>
+                            <td>
+                                <MudSelect T="ColumnRole" Value="_roles[column]" ValueChanged="@(r => SetRole(column, r))" Margin="Margin.Dense" Dense="true" Variant="Variant.Outlined">
+                                    @foreach (var role in Enum.GetValues<ColumnRole>())
+                                    {
+                                        <MudSelectItem Value="role">@RoleLabel(role)</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </td>
+                        </tr>
+                    }
+                </table>
+            </div>
+
+            @* Only some rows, e.g. the sign-ups for one party out of a sheet with several; a row must match every line. Below
+               the columns: earlier sign-ups of people who signed up again (ID column) are left out first, over the whole sheet. *@
             <div class="mb-3">
                 @for (var i = 0; i < _filters.Count; i++)
                 {
@@ -89,34 +115,9 @@
                     }
                     @if (_filters.Any(f => f.Column >= 0 && f.Values.Count > 0))
                     {
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@FilteredData.Rows.Count of @data.Rows.Count rows</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@FilteredData.Rows.Count of @Latest.Rows.Count rows</MudText>
                     }
                 </MudStack>
-            </div>
-
-            <MudText Typo="Typo.body2" Class="mb-2">
-                <b>2. What is in each column?</b> Rows can be groups (with a number of people), people (with their department,
-                team or group), or a mix. Columns set to "ignore" are not imported.
-            </MudText>
-            <div class="import-columns">
-                <table>
-                    @for (var c = 0; c < data.Header.Count; c++)
-                    {
-                        var column = c;
-                        <tr>
-                            <td><b>@(data.Header[c].Trim().Length > 0 ? data.Header[c] : $"Column {c + 1}")</b></td>
-                            <td class="mud-text-secondary">@Shorten(string.Join(", ", data.Rows.Select(r => r.Cell(column).Trim()).Where(v => v.Length > 0).Distinct().Take(3)))</td>
-                            <td>
-                                <MudSelect T="ColumnRole" Value="_roles[column]" ValueChanged="@(r => SetRole(column, r))" Margin="Margin.Dense" Dense="true" Variant="Variant.Outlined">
-                                    @foreach (var role in Enum.GetValues<ColumnRole>())
-                                    {
-                                        <MudSelectItem Value="role">@RoleLabel(role)</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            </td>
-                        </tr>
-                    }
-                </table>
             </div>
 
             @if (_result is { } result)
@@ -145,6 +146,13 @@
                     <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
                         @result.Errors.Count rows will be left out:
                         <MessageList Messages="result.Errors" />
+                    </MudAlert>
+                }
+                @if (result.Warnings.Count > 0)
+                {
+                    @* E.g. people who signed up more than once (only the latest sign-up is used), or values that were not understood. *@
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+                        <MessageList Messages="result.Warnings" />
                     </MudAlert>
                 }
             }
@@ -234,7 +242,8 @@
         Rebuild();
     }
 
-    private void Rebuild() => _result = ImportMapping.Build(FilteredData, _roles);
+    private void Rebuild() => _result = ImportMapping.Build(Data, _roles,
+        [.. _filters.Where(f => f.Column >= 0).Select(f => (f.Column, f.Values))]);
 
     // The row filters: each a column (-1: none chosen yet) and the values to keep; a row must match every one.
     private sealed class RowFilter
@@ -247,7 +256,10 @@
 
     /// <summary>The rows the filters before <paramref name="count"/> keep (all of them: the data after every filter).</summary>
     private TabularData FilteredBy(int count) =>
-        _filters.Take(count).Aggregate(Data, (data, f) => ImportMapping.OnlyWhere(data, f.Column, f.Values));
+        _filters.Take(count).Aggregate(Latest, (data, f) => ImportMapping.OnlyWhere(data, f.Column, f.Values));
+
+    /// <summary>The rows without earlier sign-ups of people who signed up again: what the filters work on.</summary>
+    private TabularData Latest => _roles.Count == 0 ? Data : ImportMapping.WithoutEarlierSignUps(Data, _roles);
 
     private TabularData FilteredData => FilteredBy(_filters.Count);
 
@@ -321,9 +333,12 @@
         ColumnRole.Names => "Names (several, with ; between)",
         ColumnRole.Preference => "Would like to sit with",
         ColumnRole.ContactPerson => "Contact person",
-        ColumnRole.DietaryInfo => "Dietary info",
+        ColumnRole.DietaryInfo => "Dietary requirements",
         ColumnRole.Notes => "Notes",
         ColumnRole.Colour => "Colour",
+        ColumnRole.PersonKey => "Person ID (e.g. e-mail): finds repeated sign-ups",
+        ColumnRole.RegisteredAt => "Signed up (date and time): the latest counts",
+        ColumnRole.Allergies => "Allergies",
         _ => role.ToString(),
     };
 }

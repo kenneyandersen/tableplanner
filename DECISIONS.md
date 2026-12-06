@@ -393,6 +393,19 @@ Wishes noted 2026-11-10, after testing (not started):
 - **Delete all groups** (2026-12-06): a ⋮ menu on the Groups page, "Delete all groups…" after a confirmation with the
   count; removes the groups with their pins and seats in the current plan (saved plans are kept); undoable
   (`SetupOperations.RemoveAllGroups`).
+- **People from a guest list: ID, sign-up time, dietary requirements, allergies** (2026-12-06): `Person` has `Key`
+  (e.g. an e-mail address), `RegisteredAt`, `Dietary` and `Allergies` (kept apart, as they matter more). The import
+  wizard's column choices "Person ID (e.g. e-mail)", "Signed up (date and time)", "Dietary requirements" and
+  "Allergies" (guessed from Danish and English headings); times are read as text in the usual forms or as Excel
+  serial numbers. The group's dietary notes still gather everyone's ("Ann: vegetarian; Bo: allergies: nuts").
+  - **Repeated sign-ups**: the same ID more than once keeps only the latest (by sign-up time, else the lowest row),
+    with a note per person in the wizard ("'Ann Berg' (ann@x.dk) signed up 2 times: the latest sign-up (row 4,
+    2026-11-03 14:12) is used; row 2 left out"). This happens over the whole sheet before the row filters, so someone
+    whose latest sign-up is for another party is not imported from an earlier one; the filters therefore sit below
+    the columns in step 2 (`ImportMapping.Build(data, roles, filters)`, `WithoutEarlierSignUps`).
+  - On a new import a person is recognised by ID first (keeping their app ID when their name is spelt differently),
+    then by name. The duplicate-person warning uses the ID when people have one. The people dialog shows ID, sign-up
+    time and diet under each name, allergies in orange.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

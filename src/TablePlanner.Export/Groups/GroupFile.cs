@@ -15,7 +15,11 @@ public sealed record ImportedGroup(
     string? Notes,
     IReadOnlyList<string> Preferences,
     string? Parent = null,
-    IReadOnlyList<string>? Names = null);
+    IReadOnlyList<string>? Names = null,
+    IReadOnlyList<ImportedPerson>? People = null);
+
+/// <summary>A person read from a row of a guest list (the import wizard): name and, when the file has them, ID and more.</summary>
+public sealed record ImportedPerson(string Name, string? Key = null, DateTime? RegisteredAt = null, string? Dietary = null, string? Allergies = null);
 
 /// <summary>A message about the file. <see cref="RowNumber"/> is null when it concerns the whole file.</summary>
 public sealed record ImportMessage(int? RowNumber, string Text)
@@ -175,6 +179,10 @@ public sealed partial class GroupFile
     private static readonly char[] NameSeparators = [';', '\n', '\r'];
 
     /// <summary>Groups read another way (the import wizard's <see cref="ImportMapping"/>), with the columns they fill.</summary>
+    /// <summary>The same groups with more warnings first (e.g. about sign-ups left out before reading the rows).</summary>
+    internal GroupFile WithWarnings(IEnumerable<ImportMessage> more) =>
+        new(Groups, Columns, Errors, [.. more, .. Warnings], SkippedNames) { LevelNames = LevelNames };
+
     internal static GroupFile Create(IReadOnlyList<ImportedGroup> groups, IReadOnlySet<GroupColumn> columns,
         IReadOnlyList<ImportMessage> errors, IReadOnlyList<ImportMessage> warnings) =>
         new(groups, columns, errors, warnings, []);

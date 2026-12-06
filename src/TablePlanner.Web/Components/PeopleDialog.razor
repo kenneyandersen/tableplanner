@@ -42,6 +42,17 @@
                             <MudIconButton Icon="@Icons.Material.Filled.PersonRemove" Size="Size.Small" aria-label="Remove person"
                                            OnClick="@(() => Edit("Remove person", p => SetupOperations.RemovePerson(p, personId)))" />
                         </MudStack>
+                        @if (Details(person) is var details && (details.Length > 0 || !string.IsNullOrWhiteSpace(person.Allergies)))
+                        {
+                            @* From the guest list: ID, when they signed up, dietary requirements; allergies stand out. *@
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary person-details">
+                                @details
+                                @if (!string.IsNullOrWhiteSpace(person.Allergies))
+                                {
+                                    <span class="person-allergies">Allergies: @person.Allergies</span>
+                                }
+                            </MudText>
+                        }
                     }
                 </div>
             }
@@ -67,6 +78,14 @@
 </MudDialog>
 
 @code {
+    /// <summary>ID, sign-up time and dietary requirements, e.g. "ann@x.dk · signed up 2026-11-03 14:12 · vegetarian".</summary>
+    private static string Details(Person person) => string.Join(" · ", new[]
+    {
+        person.Key,
+        person.RegisteredAt is { } at ? $"signed up {at:yyyy-MM-dd HH:mm}" : null,
+        person.Dietary,
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
     private string? _newNames;
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;

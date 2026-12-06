@@ -218,4 +218,77 @@ public class ImportMappingTests
         Assert.Equal(["Cy", "Di"], teamB.Rows.Select(r => r.Cell(2)));
         Assert.Equal([("A", 1), ("B", 2)], ImportMapping.ValuesIn(aarhus, 1).OrderBy(v => v.Value));
     }
+
+    /// <summary>Sign-ups for two parties; Ann signed up twice, the second time for Odense.</summary>
+    private static Tabular.TabularData SignUps() => ImportMapping.WithHeaderAt(Tabular.CsvFile.ReadRows(System.Text.Encoding.UTF8.GetBytes(
+        "Tidsstempel;E-mail;Navn;Fest;Hold;Kost;Allergier\n" +
+        "2026-11-01 10:00;ann@x.dk;Ann;Aarhus;A;vegetar;\n" +
+        "2026-11-02 09:30;bo@x.dk;Bo;Aarhus;A;;nødder\n" +
+        "03-11-2026 14:12;ANN@x.dk;Ann Berg;Odense;B;vegan;\n" +
+        "2026-11-04 08:00;cy@x.dk;Cy;Aarhus;B;;\n")), 1);
+
+    [Fact]
+    public void Ids_times_diets_and_allergies_are_guessed_from_the_headings()
+    {
+        var roles = ImportMapping.Guess(SignUps().Header);
+
+        // "Fest" (which party) is not a group: it is for filtering, so it is ignored.
+        Assert.Equal([ColumnRole.RegisteredAt, ColumnRole.PersonKey, ColumnRole.PersonName, ColumnRole.Ignore, ColumnRole.Level2,
+            ColumnRole.DietaryInfo, ColumnRole.Allergies], roles);
+    }
+
+    [Fact]
+    public void Of_repeated_sign_ups_only_the_latest_counts_before_filtering()
+    {
+        var data = SignUps();
+        ColumnRole[] roles = [ColumnRole.RegisteredAt, ColumnRole.PersonKey, ColumnRole.PersonName, ColumnRole.Level1, ColumnRole.GroupName,
+            ColumnRole.DietaryInfo, ColumnRole.Allergies];
+
+        // Only Aarhus: Ann's latest sign-up is for Odense, so she is not imported from her earlier Aarhus one.
+        var file = ImportMapping.Build(data, roles, [(3, ["Aarhus"])]);
+
+        var people = file.Groups.SelectMany(g => g.People ?? []).ToList();
+        Assert.Equal(["Bo", "Cy"], people.Select(p => p.Name).Order());
+        var note = Assert.Single(file.Warnings, w => w.Text.Contains("signed up 2 times"));
+        Assert.Contains("'Ann Berg' (ANN@x.dk)", note.Text);
+        Assert.Contains("row 2 left out", note.Text);
+        Assert.Equal("nødder", people.Single(p => p.Name == "Bo").Allergies);
+        Assert.Equal(new DateTime(2026, 11, 2, 9, 30, 0), people.Single(p => p.Name == "Bo").RegisteredAt);
+    }
+
+    [Fact]
+    public void People_keep_their_id_diet_and_allergies_and_are_recognised_by_id_on_a_new_import()
+    {
+        var data = SignUps();
+        ColumnRole[] roles = [ColumnRole.RegisteredAt, ColumnRole.PersonKey, ColumnRole.PersonName, ColumnRole.Level1, ColumnRole.GroupName,
+            ColumnRole.DietaryInfo, ColumnRole.Allergies];
+        var project = Import(ImportMapping.Build(data, roles));
+        var ann = project.Setup.Groups.SelectMany(g => g.Members).Single(m => m.Key == "ANN@x.dk");
+        var appId = ann.Id;
+
+        // A new file where Ann's name is spelt differently: she is the same person (same ID).
+        var again = ImportMapping.WithHeaderAt(Tabular.CsvFile.ReadRows(System.Text.Encoding.UTF8.GetBytes(
+            "Tidsstempel;E-mail;Navn;Fest;Hold;Kost;Allergier\n2026-11-05 10:00;ann@x.dk;Ann B.;Odense;B;vegan;gluten\n")), 1);
+        Import(ImportMapping.Build(again, roles), project);
+
+        var after = project.Setup.Groups.SelectMany(g => g.Members).Single(m => string.Equals(m.Key, "ann@x.dk", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(appId, after.Id);
+        Assert.Equal("Ann B.", after.Name);
+        Assert.Equal("vegan", after.Dietary);
+        Assert.Equal("gluten", after.Allergies);
+    }
+
+    [Theory]
+    [InlineData("2026-11-03 14:12", 2026, 11, 3, 14, 12)]
+    [InlineData("03-11-2026 14:12", 2026, 11, 3, 14, 12)]
+    [InlineData("3.11.2026 14:12", 2026, 11, 3, 14, 12)]
+    [InlineData("2026-11-03T14:12:00", 2026, 11, 3, 14, 12)]
+    [InlineData("46329.591666666667", 2026, 11, 3, 14, 12)] // an Excel serial number
+    public void Sign_up_times_are_read_in_the_usual_forms(string text, int y, int mo, int d, int h, int mi)
+    {
+        var time = ImportMapping.ParseTime(text);
+
+        Assert.NotNull(time);
+        Assert.Equal(new DateTime(y, mo, d, h, mi, 0), new DateTime(time.Value.Year, time.Value.Month, time.Value.Day, time.Value.Hour, time.Value.Minute, 0));
+    }
 }

@@ -396,3 +396,7 @@ code {
 .context-menu .context-heading { padding: 6px 14px 2px; font-size: 0.75rem; font-weight: 600; color: var(--mud-palette-text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
 .context-menu .context-item { padding: 5px 14px; cursor: pointer; }
 .context-menu .context-item:hover { background: var(--mud-palette-action-default-hover); }
+
+/* People dialog: what the guest list says about a person, under their name; allergies stand out. */
+.person-details { display: block; margin: -4px 0 6px 2px; }
+.person-details .person-allergies { color: #d84315; font-weight: 600; margin-left: 6px; }

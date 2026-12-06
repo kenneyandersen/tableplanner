@@ -43,6 +43,15 @@ public enum ColumnRole
     DietaryInfo,
     Notes,
     Colour,
+
+    /// <summary>A person's own ID, e.g. an e-mail address: recognises them on a new import, and repeated sign-ups.</summary>
+    PersonKey,
+
+    /// <summary>When the person signed up: of repeated sign-ups (same ID) only the latest is kept.</summary>
+    RegisteredAt,
+
+    /// <summary>Allergies, kept apart from other dietary requirements.</summary>
+    Allergies,
 }
 
 /// <summary>A sheet of a guest list file: its name and all rows as they are.</summary>
@@ -85,6 +94,29 @@ public static class ImportMapping
             .Select(g => (g.First().Cell(column).Trim(), g.Count()))
             .OrderByDescending(v => v.Item2).ThenBy(v => v.Item1, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+
+    /// <summary>
+    /// A date and time from a guest list: as text in the usual forms ("2026-11-03 14:12", "03-11-2026 14:12",
+    /// "3/11/2026 2:12 PM", …) or as an Excel serial number (days since 1900, as unformatted Excel cells give).
+    /// Null when it is none of these.
+    /// </summary>
+    public static DateTime? ParseTime(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+            return null;
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var serial))
+            return serial is > 20_000 and < 80_000 ? DateTime.FromOADate(serial) : null;
+        string[] formats = ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd",
+            "dd-MM-yyyy HH:mm:ss", "dd-MM-yyyy HH:mm", "dd-MM-yyyy", "dd.MM.yyyy HH:mm:ss", "dd.MM.yyyy HH:mm", "dd.MM.yyyy",
+            "d-M-yyyy HH:mm", "d-M-yyyy", "d.M.yyyy HH:mm", "d.M.yyyy", "dd/MM/yyyy HH:mm:ss", "dd/MM/yyyy HH:mm", "dd/MM/yyyy"];
+        if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var exact))
+            return exact;
+        foreach (var culture in new[] { CultureInfo.InvariantCulture, CultureInfo.GetCultureInfo("en-US"), CultureInfo.GetCultureInfo("da-DK") })
+            if (DateTime.TryParse(text, culture, DateTimeStyles.AllowWhiteSpaces, out var parsed))
+                return parsed;
+        return null;
+    }
 
     /// <summary>The data below a header row (by the row number shown in Excel): non-blank rows after it.</summary>
     public static TabularData WithHeaderAt(IReadOnlyList<TabularRow> rows, int headerRowNumber)
@@ -149,7 +181,13 @@ public static class ImportMapping
         if (h is "lastname" or "efternavn" or "surname" or "familyname" or "last") return ColumnRole.LastName;
         if (h is "names" or "members" or "navne" or "deltagere" or "guestnames" or "peoplenames") return ColumnRole.Names;
         if (h is "contactperson" or "contact" or "kontakt" or "kontaktperson") return ColumnRole.ContactPerson;
-        if (h is "dietaryinfo" or "dietary" or "diet" or "allergies" or "allergy" or "kost" or "diæt" or "allergier" or "allergi" or "kosthensyn" or "specialkost")
+        if (h is "allergies" or "allergy" or "allergier" or "allergi" or "allergener" or "allergens" or "fødevareallergi")
+            return ColumnRole.Allergies;
+        if (h is "email" or "emailaddress" or "mail" or "epost" or "emailadresse" or "mailadresse" or "personid" or "guestid" or "deltagerid" or "medlemsnummer" or "membernumber" or "memberid" or "id")
+            return ColumnRole.PersonKey;
+        if (h is "registered" or "registeredat" or "registrationtime" or "registrationdate" or "signedup" or "signupdate" or "timestamp" or "tidsstempel" or "submitted" or "submittedat" or "created" or "createdat" or "oprettet" or "registreret" or "registreringstidspunkt" or "tilmeldt" or "tilmeldingstidspunkt" or "tilmeldingsdato" or "indsendt")
+            return ColumnRole.RegisteredAt;
+        if (h is "dietaryinfo" or "dietary" or "dietaryrequirements" or "diet" or "kost" or "diæt" or "kosthensyn" or "specialkost" or "kostbehov")
             return ColumnRole.DietaryInfo;
         if (h is "notes" or "note" or "comments" or "comment" or "bemærkninger" or "bemærkning" or "noter" or "kommentar" or "kommentarer")
             return ColumnRole.Notes;
@@ -170,7 +208,7 @@ public static class ImportMapping
 
     /// <summary>Whether the roles describe a tree of levels or people (handled by <see cref="Build"/>'s own rules) rather than one group per row.</summary>
     private static bool IsTreeOrPeople(IReadOnlyList<ColumnRole> roles) =>
-        roles.Any(r => r is ColumnRole.Level1 or ColumnRole.Level2 or ColumnRole.Level3 or ColumnRole.PersonName or ColumnRole.FirstName or ColumnRole.LastName);
+        roles.Any(r => r is ColumnRole.Level1 or ColumnRole.Level2 or ColumnRole.Level3 or ColumnRole.PersonName or ColumnRole.FirstName or ColumnRole.LastName or ColumnRole.PersonKey);
 
     /// <summary>
     /// Turns the rows into groups for <see cref="GroupImport"/>.
@@ -182,11 +220,50 @@ public static class ImportMapping
     /// department, not a team, goes to the department's "– other" group.</item>
     /// </list>
     /// </summary>
-    public static GroupFile Build(TabularData data, IReadOnlyList<ColumnRole> roles)
+    /// <remarks>
+    /// In this order: first earlier sign-ups of people who signed up again are left out (<see cref="WithoutEarlierSignUps"/>),
+    /// over the whole sheet; then the <paramref name="filters"/> (column, values to keep) are applied. So someone whose
+    /// latest sign-up is for another party (filtered out) is not imported from an earlier one.
+    /// </remarks>
+    public static GroupFile Build(TabularData data, IReadOnlyList<ColumnRole> roles, IReadOnlyList<(int Column, IReadOnlyCollection<string> Values)>? filters = null)
     {
-        if (!IsTreeOrPeople(roles))
-            return GroupFile.Parse(AsCanonical(data, roles));
-        return new TreeBuilder(data, roles).Build();
+        var messages = new List<ImportMessage>();
+        var rows = WithoutEarlierSignUps(data, roles, messages);
+        foreach (var (column, values) in filters ?? [])
+            rows = OnlyWhere(rows, column, values);
+        var file = IsTreeOrPeople(roles) ? new TreeBuilder(rows, roles).Build() : GroupFile.Parse(AsCanonical(rows, roles));
+        return messages.Count > 0 ? file.WithWarnings(messages) : file;
+    }
+
+    /// <summary>
+    /// The rows without the earlier sign-ups of people who signed up more than once (the same ID in the
+    /// <see cref="ColumnRole.PersonKey"/> column, case ignored): only the latest is kept, by the registration time when
+    /// there is one, otherwise the lowest row. A message per such person goes to <paramref name="messages"/>.
+    /// </summary>
+    public static TabularData WithoutEarlierSignUps(TabularData data, IReadOnlyList<ColumnRole> roles, List<ImportMessage>? messages = null)
+    {
+        int Column(ColumnRole role) => Enumerable.Range(0, roles.Count).FirstOrDefault(i => roles[i] == role, -1);
+        var (keyColumn, timeColumn, nameColumn) = (Column(ColumnRole.PersonKey), Column(ColumnRole.RegisteredAt), Column(ColumnRole.PersonName));
+        if (keyColumn < 0)
+            return data;
+        var skip = new HashSet<TabularRow>();
+        var repeated = data.Rows
+            .Select(r => (Row: r, Key: r.Cell(keyColumn).Trim(), At: timeColumn >= 0 ? ParseTime(r.Cell(timeColumn)) : null))
+            .Where(x => x.Key.Length > 0)
+            .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1);
+        foreach (var same in repeated)
+        {
+            var latest = same.OrderByDescending(x => x.At ?? DateTime.MinValue).ThenByDescending(x => x.Row.RowNumber).First();
+            var earlier = same.Where(x => x.Row != latest.Row).OrderBy(x => x.Row.RowNumber).ToList();
+            skip.UnionWith(earlier.Select(x => x.Row));
+            var name = nameColumn >= 0 && latest.Row.Cell(nameColumn).Trim() is { Length: > 0 } n ? $"'{n}' ({latest.Key})" : $"'{latest.Key}'";
+            var when = latest.At is { } at ? $", {at:yyyy-MM-dd HH:mm}" : "";
+            messages?.Add(new ImportMessage(latest.Row.RowNumber,
+                $"{name} signed up {same.Count()} times: the latest sign-up (row {latest.Row.RowNumber}{when}) is used; " +
+                $"{(earlier.Count == 1 ? "row" : "rows")} {string.Join(", ", earlier.Select(x => x.Row.RowNumber))} left out."));
+        }
+        return skip.Count == 0 ? data : data with { Rows = data.Rows.Where(r => !skip.Contains(r)).ToList() };
     }
 
     /// <summary>The data with the app's own column names, so the regular reader (<see cref="GroupFile.Parse"/>) handles it.</summary>
@@ -220,7 +297,8 @@ public static class ImportMapping
             public int Row { get; } = row;
             public int? Count;               // from group rows
             public int PartyPeople;          // from person rows (each person and their guests)
-            public readonly List<string> Names = [];
+            public readonly List<string> Names = [];         // from a Names column
+            public readonly List<ImportedPerson> People = []; // from person rows
             public string? Contact, Dietary, Notes, Colour;
             public readonly List<string> Preferences = [];
             public bool HasChildren;
@@ -246,9 +324,11 @@ public static class ImportMapping
                 other.Count = node.Count;
                 other.PartyPeople = node.PartyPeople;
                 other.Names.AddRange(node.Names);
+                other.People.AddRange(node.People);
                 other.Dietary = node.Dietary;
                 (node.Count, node.PartyPeople) = (null, 0);
                 node.Names.Clear();
+                node.People.Clear();
                 node.Dietary = null;
             }
 
@@ -269,7 +349,7 @@ public static class ImportMapping
                 }
                 var parent = node.ParentKey is { } p ? _byKey[p].Name : null;
                 groups.Add(new ImportedGroup(node.Row, node.Name, people, node.Contact, node.Dietary, node.Colour, node.Notes, node.Preferences,
-                    parent, node.Names.Count > 0 ? node.Names : null));
+                    parent, node.Names.Count > 0 ? node.Names : null, node.People.Count > 0 ? node.People : null));
             }
 
             var columns = new HashSet<GroupColumn> { GroupColumn.Name, GroupColumn.People };
@@ -298,8 +378,11 @@ public static class ImportMapping
                 return;
             var path = new[] { ColumnRole.Level1, ColumnRole.Level2, ColumnRole.Level3, ColumnRole.GroupName }
                 .Select(r => Text(row, r)).Where(t => t.Length > 0).Take(GroupTree.MaxLevels).ToList();
+            var personKey = Text(row, ColumnRole.PersonKey);
             var person = Text(row, ColumnRole.PersonName) is { Length: > 0 } full ? full
                 : string.Join(" ", new[] { Text(row, ColumnRole.FirstName), Text(row, ColumnRole.LastName) }.Where(t => t.Length > 0));
+            if (person.Length == 0)
+                person = personKey; // only an ID (e.g. an e-mail address): that is the name too
             if (path.Count == 0)
             {
                 if (person.Length > 0)
@@ -335,8 +418,16 @@ public static class ImportMapping
                 node!.Names.Add(person);
                 node.PartyPeople += Math.Max(1, count ?? 1);
                 var diet = Text(row, ColumnRole.DietaryInfo);
-                if (diet.Length > 0)
-                    node.Dietary = node.Dietary is null ? $"{person}: {diet}" : $"{node.Dietary}; {person}: {diet}";
+                var allergies = Text(row, ColumnRole.Allergies);
+                var registered = Text(row, ColumnRole.RegisteredAt);
+                var at = registered.Length > 0 ? ParseTime(registered) : null;
+                if (registered.Length > 0 && at is null)
+                    _warnings.Add(new(row.RowNumber, $"'{registered}' is not a date and time, so it is ignored."));
+                node.People.Add(new ImportedPerson(person, personKey.Length > 0 ? personKey : null, at, diet.Length > 0 ? diet : null, allergies.Length > 0 ? allergies : null));
+                // The group's dietary notes gather everyone's, allergies marked as such (for cards and lists).
+                var needs = string.Join(", ", new[] { diet, allergies.Length > 0 ? $"allergies: {allergies}" : "" }.Where(t => t.Length > 0));
+                if (needs.Length > 0)
+                    node.Dietary = node.Dietary is null ? $"{person}: {needs}" : $"{node.Dietary}; {person}: {needs}";
                 var note = Text(row, ColumnRole.Notes);
                 if (note.Length > 0)
                     node.Notes = node.Notes is null ? $"{person}: {note}" : $"{node.Notes}; {person}: {note}";
@@ -344,7 +435,8 @@ public static class ImportMapping
             else
             {
                 node!.Count = (node.Count ?? 0) + (count ?? 0);
-                node.Dietary ??= Text(row, ColumnRole.DietaryInfo) is { Length: > 0 } d ? d : null;
+                var groupNeeds = string.Join(", ", new[] { Text(row, ColumnRole.DietaryInfo), Text(row, ColumnRole.Allergies) is { Length: > 0 } a ? $"allergies: {a}" : "" }.Where(t => t.Length > 0));
+                node.Dietary ??= groupNeeds.Length > 0 ? groupNeeds : null;
                 node.Notes ??= Text(row, ColumnRole.Notes) is { Length: > 0 } notes ? notes : null;
             }
             foreach (var name in Text(row, ColumnRole.Names).Split(';').Select(n => n.Trim()).Where(n => n.Length > 0))

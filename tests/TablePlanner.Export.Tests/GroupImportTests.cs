@@ -382,6 +382,8 @@ public class GroupImportTests
         GroupImport.Apply(copy, file, GroupImportMode.Merge);
 
         Assert.Equal(["Level 1", "Level 2", "Level 3", "Person", "Person ID", "Signed up", "Dietary requirements", "Allergies", "People"], rows[0]);
+        // A row for everyone, named or not.
+        Assert.Equal(project.Setup.Groups.Where(g => !project.Setup.HasChildren(g.Id)).Sum(g => g.PeopleCount), rows.Count - 1);
         Assert.Empty(file.Errors);
         string Shape(EventSetup s) => string.Join("; ", s.InTreeOrder().Where(x => !s.HasChildren(x.Group.Id))
             .Select(x => $"{s.PathOf(x.Group)}={x.Group.PeopleCount}:{string.Join(",", x.Group.Members.Select(m => m.Name))}").Order());

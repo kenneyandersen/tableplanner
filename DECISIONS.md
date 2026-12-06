@@ -457,7 +457,7 @@ Wishes noted 2026-11-10, after testing (not started):
   merges them (and says so). Both can be saved as group name rules. (`GroupPaths.MoveTo`, `MergeInto`.)
 - **Exporting a row per person** (2026-12-06): the Groups page's Export menu has a row per group (as before: names in one
   cell, with wishes, contact, colour, notes) or a row per person: "Level 1" … (the group's path), "Person", "Person ID",
-  "Signed up", "Dietary requirements", "Allergies", and "People" on a row without a name for a group's unnamed people
+  "Signed up", "Dietary requirements", "Allergies", "People"; everyone has a row, a person without a name with "1" in People
   (`GroupExporter.ToPersonRows`). The import wizard guesses these columns, so it reads back into the same groups and
   people (tested).
 - **SDK pinned to .NET 10** (2026-12-06, the deploy failed): GitHub's runner image now has .NET SDK 11, which `dotnet`

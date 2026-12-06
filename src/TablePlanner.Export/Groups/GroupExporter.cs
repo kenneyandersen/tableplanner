@@ -58,8 +58,8 @@ public static class GroupExporter
 
     /// <summary>
     /// The header row followed by one row per named person: the group's path in "Level 1" … "Level 3", the person's
-    /// name, ID, sign-up time, dietary requirements and allergies. A group with fewer names than people gets one more
-    /// row without a name, with the number of the others ("People"). Read back by the import wizard (it guesses these
+    /// name, ID, sign-up time, dietary requirements and allergies. Everyone has a row: a person without a name has an
+    /// empty name and 1 in "People" (so the import counts them). Read back by the import wizard (it guesses these
     /// columns); groups' wishes, contact, colour and notes are only in the one-row-per-group export.
     /// </summary>
     public static IReadOnlyList<IReadOnlyList<string>> ToPersonRows(EventSetup setup)
@@ -80,9 +80,9 @@ public static class GroupExporter
                 rows.Add(Row(path, person.Name, person.Key ?? "",
                     person.RegisteredAt is { } at ? at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "",
                     person.Dietary ?? "", person.Allergies ?? "", ""));
-            var others = group.PeopleCount - group.Members.Count;
-            if (others > 0)
-                rows.Add(Row(path, "", "", "", "", "", others.ToString(CultureInfo.InvariantCulture)));
+            // Everyone gets a row, also those without a name: an empty name and "1" in People (so the import counts them).
+            for (var i = group.Members.Count; i < group.PeopleCount; i++)
+                rows.Add(Row(path, "", "", "", "", "", "1"));
         }
         return rows;
     }

@@ -125,7 +125,13 @@
                     <MudCheckBox T="bool" Value="_selected.Contains(id)" ValueChanged="@(v => Select(id, v))" Size="Size.Small" aria-label="Select" />
                 </MudTd>
                 <MudTd>
-                    <div class="d-flex align-center" style="padding-left: @((context.Level - 1) * 24)px">
+                    @* Drag a group by its handle onto another group's name to merge it into that one (after confirming). *@
+                    <div class="d-flex align-center merge-target @(_dropOn == id && _dragging is { } d && d != id ? "drop-over" : null)" style="padding-left: @((context.Level - 1) * 24)px"
+                         @ondragenter="() => _dropOn = id" @ondragover:preventDefault="true" @ondrop="() => DropOn(id)" @ondrop:preventDefault="true">
+                        <span class="merge-handle" draggable="true" data-drag-group="true" title="Drag onto another group to merge them"
+                              @ondragstart="() => _dragging = id" @ondragend="() => (_dragging, _dropOn) = (null, null)">
+                            <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Size="Size.Small" />
+                        </span>
                         @if (context.Level > 1)
                         {
                             <MudIcon Icon="@Icons.Material.Filled.SubdirectoryArrowRight" Size="Size.Small" Class="mud-text-secondary mr-1" />
@@ -247,6 +253,55 @@
 </ProjectLoader>
 
 @code {
+    // ---- Merging by drag and drop ----
+
+    // The group being dragged by its handle, and the group it is over.
+    private Guid? _dragging;
+    private Guid? _dropOn;
+
+    /// <summary>A group dropped onto another: asks to confirm (and for the name), then merges it in as one undoable step.</summary>
+    private async Task DropOn(Guid intoId)
+    {
+        var fromId = _dragging;
+        (_dragging, _dropOn) = (null, null);
+        var setup = Session.Project!.Setup;
+        if (fromId is not { } id || id == intoId || setup.FindGroup(id) is not { } from || setup.FindGroup(intoId) is not { } into)
+            return;
+        if (setup.DescendantsOf(id).Any(g => g.Id == intoId))
+        {
+            Snackbar.Add($"'{from.Name}' cannot be merged into one of its own subgroups.", Severity.Warning);
+            return;
+        }
+        int People(Group g) => setup.HasChildren(g.Id) ? setup.PeopleIn(g) : g.PeopleCount;
+        var dialog = await Dialogs.ShowAsync<MergeGroupsDialog>("Merge groups", new DialogParameters<MergeGroupsDialog>
+        {
+            { d => d.FromLabel, setup.PathOf(from) }, { d => d.IntoLabel, setup.PathOf(into) },
+            { d => d.FromPeople, People(from) }, { d => d.IntoPeople, People(into) }, { d => d.Name, into.Name },
+        });
+        if (await dialog.Result is not { Canceled: false, Data: MergeGroupsDialog.Result choice })
+            return;
+
+        var fromPath = GroupPaths.AsImported(GroupPaths.PathOf(setup, from));
+        IReadOnlyList<string>? mergedPath = null;
+        try
+        {
+            Session.History!.Execute("Merge groups", p =>
+            {
+                var merged = GroupPaths.MergeInto(p, id, intoId, choice.Name);
+                mergedPath = GroupPaths.PathOf(p.Setup, merged);
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+            return;
+        }
+        _selected.Remove(id);
+        if (choice.SaveRule && mergedPath is not null)
+            await NameRules.SaveAsync(GroupPaths.WithRule(await NameRules.LoadAsync(), new GroupNameRule(fromPath, mergedPath)));
+        Snackbar.Add($"Merged into '{choice.Name}'.", Severity.Success);
+    }
+
     /// <summary>
     /// Splits, renames, moves or merges groups by a new path each (<see cref="GroupCleanupDialog"/>), as one undoable
     /// step, and saves each change as a rule for the next import (from the path as it was imported).

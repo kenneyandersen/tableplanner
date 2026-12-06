@@ -409,3 +409,8 @@ code {
 .cleanup-table td:nth-child(2) { width: 60px; text-align: right; }
 .cleanup-table td:nth-child(3) { width: 45%; }
 .cleanup-table tr.changed td:first-child { border-left: 3px solid var(--mud-palette-primary); }
+
+/* Groups page: drag a group by its handle onto another to merge them. */
+.merge-handle { cursor: grab; color: var(--mud-palette-text-disabled); display: inline-flex; margin-right: 2px; }
+.merge-handle:hover { color: var(--mud-palette-text-secondary); }
+.merge-target.drop-over { outline: 2px dashed var(--mud-palette-primary); outline-offset: 2px; border-radius: 4px; }

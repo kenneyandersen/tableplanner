@@ -445,6 +445,12 @@ Wishes noted 2026-11-10, after testing (not started):
     project exports and imports back into the same groups.
   - Messages show the path for a name used more than once (`GroupTree.DisplayName`); `GroupTree.FindByPath`,
     `SameName` help.
+- **Merging groups by drag and drop** (2026-12-06): on the Groups page each group has a drag handle (⋮⋮) before its
+  name; dropping it on another group's name asks "Merge groups" with the merged group's name (the target's, editable)
+  and "Save as a rule for the next import" (on). Its people, numbers, names, wishes, seats and subgroups go into the
+  target (subgroups with the same name, e.g. both "Fri placering", become one; a bottom group with people that gets
+  subgroups passes its people to its "Fri placering"); one undoable step (`GroupPaths.MergeInto`). Not into one of
+  its own subgroups.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

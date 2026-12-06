@@ -127,12 +127,36 @@ public static class GroupPaths
         return result;
     }
 
+    /// <summary>
+    /// Merges one group into another (e.g. by dragging it onto it on the Groups page): its people, numbers, names, notes,
+    /// wishes, seats and subgroups go to <paramref name="intoId"/>, which gets <paramref name="name"/> (made unique
+    /// among its siblings). Returns the merged group. Throws when a group would be merged into itself or a group of its own.
+    /// </summary>
+    public static Group MergeInto(EventProject project, Guid fromId, Guid intoId, string name)
+    {
+        var setup = project.Setup;
+        var from = setup.FindGroup(fromId) ?? throw new ArgumentException("Unknown group.", nameof(fromId));
+        var into = setup.FindGroup(intoId) ?? throw new ArgumentException("Unknown group.", nameof(intoId));
+        if (fromId == intoId || setup.DescendantsOf(fromId).Any(g => g.Id == intoId))
+            throw new InvalidOperationException($"'{from.Name}' cannot be merged into a group of its own.");
+        var oldParent = setup.ParentOf(from);
+        if (!string.IsNullOrWhiteSpace(name) && !Same(into.Name, name))
+            into.Name = UniqueName(setup, name.Trim(), setup.ParentOf(into), into);
+        Merge(project, from, into);
+        RemoveIfEmpty(project, oldParent);
+        return into;
+    }
+
     /// <summary>Puts <paramref name="from"/> into <paramref name="into"/>: people, numbers, names, notes, wishes, seats, subgroups.</summary>
     private static void Merge(EventProject project, Group from, Group into)
     {
         var setup = project.Setup;
         foreach (var child in setup.ChildrenOf(from.Id).ToList())
-            child.ParentId = into.Id;
+            SetupOperations.SetParent(project, child.Id, into.Id); // a bottom group with people passes them to its "Fri placering"
+        // Subgroups with the same name (e.g. both had a "Fri placering", or both a "Team Phoenix") become one.
+        foreach (var same in setup.ChildrenOf(into.Id).GroupBy(c => Normal(c.Name).ToLowerInvariant()).Where(g => g.Count() > 1).ToList())
+            foreach (var extra in same.Skip(1))
+                Merge(project, extra, same.First());
         if (from.PeopleCount > 0 || from.Members.Count > 0)
         {
             // People go to the group itself, or to its "Fri placering" subgroup when it is a parent.

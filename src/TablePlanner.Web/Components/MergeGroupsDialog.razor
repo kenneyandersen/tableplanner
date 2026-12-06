@@ -1,0 +1,45 @@
+@* Confirms merging one group into another (dropped onto it on the Groups page), with the merged group's name and
+   whether to save it as a rule for the next import. *@
+
+<MudDialog>
+    <TitleContent>Merge groups</TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            <b>@FromLabel</b> (@FromPeople) goes into <b>@IntoLabel</b> (@IntoPeople): its people, names, wishes, seats and
+            subgroups. You can undo this.
+        </MudText>
+        <MudTextField T="string" @bind-Value="_name" Label="Name of the merged group" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      AutoFocus="true" Immediate="true" OnKeyDown="OnKey" />
+        <MudCheckBox T="bool" @bind-Value="_saveRule" Label="Save as a rule for the next import (it then puts these rows in the merged group)" Dense="true" Class="mt-2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="Merge">Merge</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter] public string FromLabel { get; set; } = "";
+    [Parameter] public string IntoLabel { get; set; } = "";
+    [Parameter] public int FromPeople { get; set; }
+    [Parameter] public int IntoPeople { get; set; }
+    [Parameter] public string Name { get; set; } = "";
+
+    /// <summary>The merged group's name, and whether to save the merge as a group name rule.</summary>
+    public sealed record Result(string Name, bool SaveRule);
+
+    private string _name = "";
+    private bool _saveRule = true;
+
+    protected override void OnInitialized() => _name = Name;
+
+    private void Merge() => Dialog.Close(DialogResult.Ok(new Result(_name.Trim(), _saveRule)));
+
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(_name))
+            Merge();
+    }
+}

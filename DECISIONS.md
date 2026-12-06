@@ -380,6 +380,10 @@ Wishes noted 2026-11-10, after testing (not started):
   the same presets as the toolbar; "Add element here": every kind), and the chosen item is added at the clicked spot,
   snapped to the grid, and selected. The browser's own menu is not shown on the canvas; Escape or a click elsewhere
   closes it; in the lower half of the window it opens upwards. Not while drawing walls or setting the scale.
+- **Filtering rows on import** (2026-12-06, the user: sign-ups for several parties in one sheet): step 2 of the import
+  wizard has "Only rows where [column] is [values]", the values listed with their row counts, chosen one or more
+  (trimmed, case ignored; `ImportMapping.OnlyWhere`, `ValuesIn`). The groups and preview follow the filter; going
+  forward from step 1 again clears it.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

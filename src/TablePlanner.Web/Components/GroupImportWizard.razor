@@ -47,6 +47,32 @@
         else
         {
             var data = Data;
+            @* Only some rows, e.g. the sign-ups for one party out of a sheet with several. *@
+            <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
+                <MudText Typo="Typo.body2">Only rows where</MudText>
+                <MudSelect T="int" Value="_filterColumn" ValueChanged="SetFilterColumn" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 180px">
+                    <MudSelectItem Value="-1">(all rows)</MudSelectItem>
+                    @for (var c = 0; c < data.Header.Count; c++)
+                    {
+                        var column = c;
+                        <MudSelectItem Value="column">@(data.Header[column].Trim().Length > 0 ? data.Header[column] : $"Column {column + 1}")</MudSelectItem>
+                    }
+                </MudSelect>
+                @if (_filterColumn >= 0)
+                {
+                    <MudText Typo="Typo.body2">is</MudText>
+                    <MudSelect T="string" MultiSelection="true" SelectedValues="_filterValues" SelectedValuesChanged="SetFilterValues"
+                               Placeholder="choose one or more" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 240px"
+                               MultiSelectionTextFunc="@(v => string.Join(", ", v))">
+                        @foreach (var (value, rows) in ImportMapping.ValuesIn(data, _filterColumn))
+                        {
+                            <MudSelectItem Value="value">@(value.Length > 0 ? value : "(empty)") (@rows)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@FilteredData.Rows.Count of @data.Rows.Count rows</MudText>
+                }
+            </MudStack>
+
             <MudText Typo="Typo.body2" Class="mb-2">
                 <b>2. What is in each column?</b> Rows can be groups (with a number of people), people (with their department,
                 team or group), or a mix. Columns set to "ignore" are not imported.
@@ -163,6 +189,7 @@
     {
         var header = Data.Header;
         _roles = ImportMapping.Guess(header);
+        (_filterColumn, _filterValues) = (-1, []); // the columns may have changed with the heading row
         // A file with the same headings as before gets the same choices.
         try
         {
@@ -186,7 +213,25 @@
         Rebuild();
     }
 
-    private void Rebuild() => _result = ImportMapping.Build(Data, _roles);
+    private void Rebuild() => _result = ImportMapping.Build(FilteredData, _roles);
+
+    // The row filter: a column (-1: none) and the values to keep.
+    private int _filterColumn = -1;
+    private IReadOnlyCollection<string> _filterValues = [];
+
+    private TabularData FilteredData => ImportMapping.OnlyWhere(Data, _filterColumn, _filterValues);
+
+    private void SetFilterColumn(int column)
+    {
+        (_filterColumn, _filterValues) = (column, []);
+        Rebuild();
+    }
+
+    private void SetFilterValues(IReadOnlyCollection<string> values)
+    {
+        _filterValues = values.ToList();
+        Rebuild();
+    }
 
     private async Task Finish()
     {

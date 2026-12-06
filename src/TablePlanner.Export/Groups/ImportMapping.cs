@@ -67,6 +67,25 @@ public static class ImportMapping
         };
     }
 
+    /// <summary>
+    /// Only the rows whose cell in <paramref name="column"/> is one of <paramref name="values"/> (trimmed, case ignored):
+    /// e.g. the sign-ups for one party out of a sheet with several. No values keeps every row.
+    /// </summary>
+    public static TabularData OnlyWhere(TabularData data, int column, IReadOnlyCollection<string> values)
+    {
+        if (column < 0 || values.Count == 0)
+            return data;
+        var wanted = values.Select(v => v.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return data with { Rows = data.Rows.Where(r => wanted.Contains(r.Cell(column).Trim())).ToList() };
+    }
+
+    /// <summary>The different values in a column, with how many rows have each, most common first ("" for empty cells).</summary>
+    public static IReadOnlyList<(string Value, int Rows)> ValuesIn(TabularData data, int column) =>
+        data.Rows.GroupBy(r => r.Cell(column).Trim(), StringComparer.OrdinalIgnoreCase)
+            .Select(g => (g.First().Cell(column).Trim(), g.Count()))
+            .OrderByDescending(v => v.Item2).ThenBy(v => v.Item1, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
     /// <summary>The data below a header row (by the row number shown in Excel): non-blank rows after it.</summary>
     public static TabularData WithHeaderAt(IReadOnlyList<TabularRow> rows, int headerRowNumber)
     {

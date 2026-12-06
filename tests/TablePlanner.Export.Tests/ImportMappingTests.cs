@@ -196,4 +196,22 @@ public class ImportMappingTests
 
         Assert.Equal("Departments", project.Setup.LevelName(1));
     }
+
+    [Fact]
+    public void Only_the_rows_for_one_party_are_imported_when_filtered_on_its_column()
+    {
+        // Sign-ups for two parties in one sheet; the "Party" column says which.
+        var data = ImportMapping.WithHeaderAt(Tabular.CsvFile.ReadRows(
+            "Party;Team;Name\nAarhus;A;Ann\nOdense;A;Bo\naarhus ;B;Cy\nAarhus;B;Di\n"u8.ToArray()), 1);
+
+        var values = ImportMapping.ValuesIn(data, 0);
+        var aarhus = ImportMapping.OnlyWhere(data, 0, ["Aarhus"]);
+        var file = ImportMapping.Build(aarhus, [ColumnRole.Ignore, ColumnRole.GroupName, ColumnRole.PersonName]);
+
+        Assert.Equal([("Aarhus", 3), ("Odense", 1)], values);
+        Assert.Equal(3, aarhus.Rows.Count); // "aarhus " counts too: trimmed, case ignored
+        Assert.Equal(3, file.Groups.Sum(g => g.PeopleCount));
+        Assert.DoesNotContain(file.Groups.SelectMany(g => g.Names ?? []), n => n == "Bo");
+        Assert.Same(data, ImportMapping.OnlyWhere(data, 0, []));
+    }
 }

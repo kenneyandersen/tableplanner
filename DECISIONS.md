@@ -451,6 +451,9 @@ Wishes noted 2026-11-10, after testing (not started):
   target (subgroups with the same name, e.g. both "Fri placering", become one; a bottom group with people that gets
   subgroups passes its people to its "Fri placering"); one undoable step (`GroupPaths.MergeInto`). Not into one of
   its own subgroups.
+- **SDK pinned to .NET 10** (2026-12-06, the deploy failed): GitHub's runner image now has .NET SDK 11, which `dotnet`
+  picks without a pin, so `dotnet workload install wasm-tools` installed the .NET 11 tools and publishing (net10.0)
+  failed with NETSDK1147 (needs wasm-tools-net10). `global.json` pins the SDK to 10.0.x (latest feature band).
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

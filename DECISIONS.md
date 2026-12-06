@@ -412,6 +412,9 @@ Wishes noted 2026-11-10, after testing (not started):
   knows most of its columns (at least half; the latest if tied): its roles, the others guessed, and its filters on the
   columns the file has; the wizard says so, with "Start over" back to the guesses. Replaces the earlier per-heading
   memory of column roles.
+- **People without a group on import** (2026-12-06): no longer left out, but put in a group "Free seating"
+  (`ImportMapping.FreeSeatingGroup`) at the top level, with one note in the wizard ("3 people have no group, department
+  or team, and are put in 'Free seating'"). A row without a group and without a name is still skipped.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

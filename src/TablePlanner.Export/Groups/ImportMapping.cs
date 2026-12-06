@@ -64,6 +64,9 @@ public sealed record GuestListSheet(string Name, IReadOnlyList<TabularRow> Rows)
 /// </summary>
 public static class ImportMapping
 {
+    /// <summary>The group for people in a guest list without a group, department or team.</summary>
+    public const string FreeSeatingGroup = "Free seating";
+
     /// <summary>Reads every sheet of a .xlsx, or the one "sheet" of a .csv/.txt. Throws <see cref="TabularFormatException"/> with a message for the user.</summary>
     public static IReadOnlyList<GuestListSheet> ReadSheets(string fileName, byte[] content)
     {
@@ -309,6 +312,9 @@ public static class ImportMapping
         private readonly List<ImportMessage> _errors = [];
         private readonly List<ImportMessage> _warnings = [];
 
+        // People without a group, put in the FreeSeatingGroup.
+        private int _withoutGroup;
+
         private string Text(TabularRow row, ColumnRole role) =>
             string.Join(" ", Enumerable.Range(0, roles.Count).Where(i => roles[i] == role).Select(i => row.Cell(i).Trim()).Where(t => t.Length > 0));
 
@@ -316,6 +322,10 @@ public static class ImportMapping
         {
             foreach (var row in data.Rows)
                 ReadRow(row);
+            if (_withoutGroup > 0)
+                _warnings.Insert(0, new(null, _withoutGroup == 1
+                    ? $"1 person has no group, department or team, and is put in '{FreeSeatingGroup}'."
+                    : $"{_withoutGroup} people have no group, department or team, and are put in '{FreeSeatingGroup}'."));
 
             // A group that has subgroups and also people of its own: those people go to "<name> – other".
             foreach (var node in _nodes.Where(n => n.HasChildren && (n.Count > 0 || n.PartyPeople > 0 || n.Names.Count > 0)).ToList())
@@ -385,11 +395,14 @@ public static class ImportMapping
                 person = personKey; // only an ID (e.g. an e-mail address): that is the name too
             if (path.Count == 0)
             {
-                if (person.Length > 0)
-                    _errors.Add(new(row.RowNumber, $"'{person}' has no group, department or team, so is left out."));
-                else
+                if (person.Length == 0)
+                {
                     _warnings.Add(new(row.RowNumber, "The row has no group, department, team or name, so it is skipped."));
-                return;
+                    return;
+                }
+                // A person without a group: seated with the others without one, in a group of its own.
+                path = [FreeSeatingGroup];
+                _withoutGroup++;
             }
 
             // The path of groups, from the top level down; the row belongs to the last.

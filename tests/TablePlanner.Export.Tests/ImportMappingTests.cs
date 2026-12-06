@@ -161,14 +161,18 @@ public class ImportMappingTests
     }
 
     [Fact]
-    public void A_person_without_any_group_is_an_error()
+    public void A_person_without_any_group_is_put_in_free_seating()
     {
         var data = ImportMapping.WithHeaderAt(Tabular.CsvFile.ReadRows("Team;Name\n;Ann\nA;Bo\n"u8.ToArray()), 1);
 
         var file = ImportMapping.Build(data, [ColumnRole.GroupName, ColumnRole.PersonName]);
 
-        Assert.Contains(file.Errors, e => e.Text.Contains("Ann"));
-        Assert.Single(file.Groups);
+        // Not left out: Ann goes to "Free seating" (with anyone else without a group), with a note.
+        Assert.Empty(file.Errors);
+        var free = file.Groups.Single(g => g.Name == ImportMapping.FreeSeatingGroup);
+        Assert.Equal(["Ann"], free.Names);
+        Assert.Contains(file.Warnings, w => w.Text.Contains("1 person has no group"));
+        Assert.Equal(2, file.Groups.Count);
     }
 
     [Fact]

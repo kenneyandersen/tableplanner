@@ -44,8 +44,8 @@ public class GroupPathsTests
 
         var setup = project.Setup;
         var mobile = Named(project, "Mobile");
-        Assert.Equal(["Mobile – other", "Team Phoenix"], setup.ChildrenOf(mobile.Id).Select(g => g.Name).Order());
-        Assert.Equal(4, Named(project, "Mobile – other").PeopleCount);
+        Assert.Equal(["Mobile – Fri placering", "Team Phoenix"], setup.ChildrenOf(mobile.Id).Select(g => g.Name).Order());
+        Assert.Equal(4, Named(project, "Mobile – Fri placering").PeopleCount);
         Assert.Equal(3, Named(project, "Team Phoenix").PeopleCount);
         Assert.Equal(0, mobile.PeopleCount);
     }

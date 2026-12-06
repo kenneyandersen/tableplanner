@@ -68,9 +68,9 @@ public class ImportMappingTests
         Assert.Equal("Salg › Nord › Key accounts", setup.PathOf(keyAccounts));
         Assert.Equal(["Anna Holm", "Bo Jensen"], keyAccounts.Members.Select(m => m.Name));
         Assert.Equal("Bo Jensen: vegetar", keyAccounts.DietaryInfo);
-        // Carl is in team Nord, which has a subteam, so he goes to "Nord – other"; Frida only in Salg goes to "Salg – other".
-        Assert.Equal(["Carl Nielsen"], Named(project, "Nord – other").Members.Select(m => m.Name));
-        Assert.Equal(["Frida Salgschef"], Named(project, "Salg – other").Members.Select(m => m.Name));
+        // Carl is in team Nord, which has a subteam, so he goes to "Nord – Fri placering"; Frida only in Salg goes to "Salg – Fri placering".
+        Assert.Equal(["Carl Nielsen"], Named(project, "Nord – Fri placering").Members.Select(m => m.Name));
+        Assert.Equal(["Frida Salgschef"], Named(project, "Salg – Fri placering").Members.Select(m => m.Name));
         // Økonomi has no teams, so it is a group of its own with 4 people.
         Assert.Equal(4, Named(project, "Økonomi").PeopleCount);
         Assert.Equal(13, setup.Groups.Sum(g => g.PeopleCount));

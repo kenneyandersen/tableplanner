@@ -1,5 +1,5 @@
 @* The named people of a group: add (paste one name per line), rename, move to another group, remove. Each change is
-   one undoable step. For a parent group it lists the names in all its groups, and new names go to its "– other" group. *@
+   one undoable step. For a parent group it lists the names in all its groups, and new names go to its "– Fri placering" group. *@
 @inject ProjectSession Session
 
 <MudDialog>
@@ -62,7 +62,7 @@
             @if (isParent)
             {
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                    @group.Name has subgroups, so new names go to its group "@group.Name – other". Move them to a team afterwards if you like.
+                    @group.Name has subgroups, so new names go to its group "@GroupTree.FreeSeatingOf(group.Name)". Move them to a team afterwards if you like.
                 </MudText>
             }
         }

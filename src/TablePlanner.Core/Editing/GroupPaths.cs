@@ -100,7 +100,7 @@ public static class GroupPaths
             if (found is null)
             {
                 // Made at the top and then moved under its parent, so a parent that had people of its own passes them
-                // to its "– other" group (a parent group has none).
+                // to its "– Fri placering" group (a parent group has none).
                 found = new Group { Name = UniqueName(setup, name, parent), PeopleCount = 0 };
                 setup.Groups.Add(found);
                 if (parent is not null)
@@ -135,7 +135,7 @@ public static class GroupPaths
             child.ParentId = into.Id;
         if (from.PeopleCount > 0 || from.Members.Count > 0)
         {
-            // People go to the group itself, or to its "– other" group when it is a parent.
+            // People go to the group itself, or to its "– Fri placering" group when it is a parent.
             var holder = setup.HasChildren(into.Id) ? SetupOperations.HolderFor(project, into) : into;
             holder.PeopleCount += Math.Max(from.PeopleCount, from.Members.Count);
             holder.Members.AddRange(from.Members);

@@ -68,7 +68,7 @@ public class PeopleTests
         var holder = SetupOperations.AddPeople(project, sales.Id, ["Dana", "Eli"]);
         var again = SetupOperations.AddPeople(project, sales.Id, ["Finn"]);
 
-        Assert.Equal("Sales – other", holder.Name);
+        Assert.Equal("Sales – Fri placering", holder.Name);
         Assert.Same(holder, again);
         Assert.Equal(sales.Id, holder.ParentId);
         Assert.Equal(3, holder.PeopleCount);
@@ -117,5 +117,16 @@ public class PeopleTests
         var loaded = Serialization.ProjectSerializer.Deserialize(Serialization.ProjectSerializer.Serialize(project)).Project!;
 
         Assert.Equal(team.Members.Select(m => (m.Id, m.Name)), loaded.Setup.Groups.Single().Members.Select(m => (m.Id, m.Name)));
+    }
+
+    [Fact]
+    public void An_older_projects_other_group_is_still_where_a_parents_people_go()
+    {
+        var project = new EventProject();
+        var sales = SetupOperations.AddGroup(project, "Sales", 0);
+        SetupOperations.AddGroup(project, "North", 4, sales.Id);
+        var old = SetupOperations.AddGroup(project, "Sales – other", 2, sales.Id);
+
+        Assert.Same(old, SetupOperations.HolderFor(project, sales));
     }
 }

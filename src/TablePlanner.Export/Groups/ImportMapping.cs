@@ -66,7 +66,7 @@ public sealed record GuestListSheet(string Name, IReadOnlyList<TabularRow> Rows)
 public static class ImportMapping
 {
     /// <summary>The group for people in a guest list without a group, department or team.</summary>
-    public const string FreeSeatingGroup = "Fri placering";
+    public const string FreeSeatingGroup = GroupTree.FreeSeatingName;
 
     /// <summary>Reads every sheet of a .xlsx, or the one "sheet" of a .csv/.txt. Throws <see cref="TabularFormatException"/> with a message for the user.</summary>
     public static IReadOnlyList<GuestListSheet> ReadSheets(string fileName, byte[] content)
@@ -221,7 +221,7 @@ public static class ImportMapping
     /// <item>With level columns and/or person names: each row's group is its path of levels, ending with the group name if
     /// given (e.g. Sales › North). A row with a person's name adds that person (and, with a number, their party) to the
     /// group; a row without one is the group itself, with its number of people. Rows may mix both. Someone only in a
-    /// department, not a team, goes to the department's "– other" group.</item>
+    /// department, not a team, goes to the department's "– Fri placering" group.</item>
     /// </list>
     /// </summary>
     /// <remarks>
@@ -334,10 +334,10 @@ public static class ImportMapping
                     ? $"1 person has no group, department or team, and is put in '{FreeSeatingGroup}'."
                     : $"{_withoutGroup} people have no group, department or team, and are put in '{FreeSeatingGroup}'."));
 
-            // A group that has subgroups and also people of its own: those people go to "<name> – other".
+            // A group that has subgroups and also people of its own: those people go to "<name> – Fri placering".
             foreach (var node in _nodes.Where(n => n.HasChildren && (n.Count > 0 || n.PartyPeople > 0 || n.Names.Count > 0)).ToList())
             {
-                var other = GetOrAdd(node.Key + "\u0001other", $"{node.Name} – other", node.Key, node.Row);
+                var other = GetOrAdd(node.Key + "\u0001other", GroupTree.FreeSeatingOf(node.Name), node.Key, node.Row);
                 other.Count = node.Count;
                 other.PartyPeople = node.PartyPeople;
                 other.Names.AddRange(node.Names);

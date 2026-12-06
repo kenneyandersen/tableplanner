@@ -297,7 +297,7 @@ public class GroupImportTests
 
         GroupImport.Apply(project, Csv("Name,Parent group,People,Names\nSales,,,Dana\nTeam,Sales,4,\n"), GroupImportMode.Merge);
 
-        var other = Named(project, "Sales – other");
+        var other = Named(project, "Sales – Fri placering");
         Assert.Equal(["Dana"], other.Members.Select(m => m.Name));
         Assert.Empty(Named(project, "Sales").Members);
         Assert.Empty(Core.Validation.SetupValidator.Validate(project.Setup).Errors);

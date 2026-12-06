@@ -502,7 +502,7 @@ public static class SetupOperations
 
     /// <summary>
     /// Moves a group (with its subgroups) under <paramref name="parentId"/>, or to the top level when null. When the new
-    /// parent is a bottom group with people, those people move to a new subgroup "&lt;name&gt; – other" (with its seats
+    /// parent is a bottom group with people, those people move to a new subgroup "&lt;name&gt; – Fri placering" (with its seats
     /// and pins), since a parent group has no people of its own. Throws when the move would make a loop or too many levels.
     /// </summary>
     public static void SetParent(EventProject project, Guid groupId, Guid? parentId)
@@ -519,14 +519,14 @@ public static class SetupOperations
         group.ParentId = parentId;
     }
 
-    /// <summary>A bottom group is becoming a parent: its people (seats, seat and table pins) move to "&lt;name&gt; – other".</summary>
+    /// <summary>A bottom group is becoming a parent: its people (seats, seat and table pins) move to "&lt;name&gt; – Fri placering".</summary>
     private static void MovePeopleToOtherGroup(EventProject project, Group group)
     {
         if (group.PeopleCount <= 0 && group.Members.Count == 0)
             return;
         var other = new Group
         {
-            Name = UniqueName(project, $"{group.Name} – other"),
+            Name = UniqueName(project, GroupTree.FreeSeatingOf(group.Name)),
             ParentId = group.Id,
             PeopleCount = Math.Max(group.PeopleCount, group.Members.Count),
             Members = group.Members,
@@ -588,15 +588,17 @@ public static class SetupOperations
 
     /// <summary>
     /// The group that holds people added to <paramref name="group"/>: the group itself when it has no subgroups; for a
-    /// parent group (which has no people of its own) its subgroup "&lt;name&gt; – other", made when missing.
+    /// parent group (which has no people of its own) its subgroup "&lt;name&gt; – Fri placering", made when missing.
     /// </summary>
     public static Group HolderFor(EventProject project, Group group)
     {
         var setup = project.Setup;
         if (!setup.HasChildren(group.Id))
             return group;
-        var otherName = $"{group.Name} – other";
-        if (setup.ChildrenOf(group.Id).FirstOrDefault(c => !setup.HasChildren(c.Id) && c.Name.StartsWith(otherName, StringComparison.OrdinalIgnoreCase)) is { } existing)
+        var otherName = GroupTree.FreeSeatingOf(group.Name);
+        var oldName = GroupTree.OldOtherOf(group.Name);
+        if (setup.ChildrenOf(group.Id).FirstOrDefault(c => !setup.HasChildren(c.Id)
+                && (c.Name.StartsWith(otherName, StringComparison.OrdinalIgnoreCase) || c.Name.StartsWith(oldName, StringComparison.OrdinalIgnoreCase))) is { } existing)
             return existing;
         var other = new Group { Name = UniqueName(project, otherName), ParentId = group.Id, PeopleCount = 0 };
         setup.Groups.Insert(setup.Groups.IndexOf(group) + 1, other);
@@ -604,7 +606,7 @@ public static class SetupOperations
     }
 
     /// <summary>
-    /// Adds named people to a group (or, for a parent group, to its "– other" subgroup). Empty names are skipped. The
+    /// Adds named people to a group (or, for a parent group, to its "– Fri placering" subgroup). Empty names are skipped. The
     /// group's number of people grows when it would otherwise have more names than people. Returns the group they went to.
     /// </summary>
     public static Group AddPeople(EventProject project, Guid groupId, IEnumerable<string> names)
@@ -643,7 +645,7 @@ public static class SetupOperations
     }
 
     /// <summary>
-    /// Moves a named person to another group (or to a parent group's "– other" subgroup): one person fewer in the old
+    /// Moves a named person to another group (or to a parent group's "– Fri placering" subgroup): one person fewer in the old
     /// group, one more in the new one.
     /// </summary>
     public static void MovePersonToGroup(EventProject project, Guid personId, Guid groupId)

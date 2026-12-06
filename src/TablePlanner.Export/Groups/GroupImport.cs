@@ -128,7 +128,7 @@ public static class GroupImport
         }
 
         // Names: the file's list replaces the group's (people with the same name keep their ID). Names given for a parent
-        // group go to its "– other" group. The number of people grows if there are more names.
+        // group go to its "– Fri placering" group. The number of people grows if there are more names.
         if (file.Columns.Contains(GroupColumn.Names))
             foreach (var (row, group) in imported)
             {

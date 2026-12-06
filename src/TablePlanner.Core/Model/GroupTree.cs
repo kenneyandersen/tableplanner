@@ -10,6 +10,18 @@ public static class GroupTree
 {
     public const int MaxLevels = 3;
 
+    /// <summary>The group for people without a group (on import), and the end of a parent group's own one (<see cref="FreeSeatingOf"/>).</summary>
+    public const string FreeSeatingName = "Fri placering";
+
+    /// <summary>
+    /// The subgroup for a parent group's own people (a parent group has none itself), e.g. "Mobile – Fri placering": those
+    /// in a department but in none of its teams. Named with the parent, as group names are unique.
+    /// </summary>
+    public static string FreeSeatingOf(string parentName) => $"{parentName} – {FreeSeatingName}";
+
+    /// <summary>The name such a subgroup had before (still recognised in older projects).</summary>
+    public static string OldOtherOf(string parentName) => $"{parentName} – other";
+
     /// <summary>Joins the names in a group's path, e.g. "Sales › Team North".</summary>
     public const string PathSeparator = " › ";
 

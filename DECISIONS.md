@@ -429,6 +429,9 @@ Wishes noted 2026-11-10, after testing (not started):
     rule for a path replaces the old one, and rules leading to it then lead on. The rules can be seen and deleted in
     the dialog.
   - Tried on the user's sheet (656 people, 266 groups as written): 79 suggested splits applied, no errors.
+- **"– Fri placering" instead of "– other"** (2026-12-06, the user): a parent group's own people (in a department but none
+  of its teams) are in "<parent> – Fri placering" (`GroupTree.FreeSeatingOf`), matching "Fri placering" for people
+  without any group; older projects' "<parent> – other" groups are still recognised as that group.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

@@ -128,6 +128,14 @@
                 </MudStack>
             </div>
 
+            @if (_nameRules.Count > 0)
+            {
+                @* Rules saved from "Clean up group names" on the Groups page: off unless switched on. *@
+                <MudTooltip Text="@($"From \"Clean up group names\" on the Groups page, e.g. {TablePlanner.Core.Editing.GroupPaths.Format(_nameRules[0].From)} → {TablePlanner.Core.Editing.GroupPaths.Format(_nameRules[0].To)}")">
+                    <MudSwitch T="bool" Value="_useNameRules" ValueChanged="SetUseNameRules" Color="Color.Primary"
+                               Label="@($"Use the {_nameRules.Count} saved group name rules (split, rename or merge groups as before)")" />
+                </MudTooltip>
+            }
             @if (_result is { } result)
             {
                 var people = result.Groups.Sum(g => g.PeopleCount);
@@ -297,10 +305,19 @@
     }
 
     private void Rebuild() => _result = ImportMapping.Build(Data, _roles,
-        [.. _filters.Where(f => f.Column >= 0).Select(f => (f.Column, f.Values))], _nameRules);
+        [.. _filters.Where(f => f.Column >= 0).Select(f => (f.Column, f.Values))], _useNameRules ? _nameRules : null);
 
     // Saved group name rules (from cleaning up group names on the Groups page), applied to the rows' groups.
     private IReadOnlyList<TablePlanner.Core.Editing.GroupNameRule> _nameRules = [];
+
+    // Off unless chosen: the rules change which groups the rows go to, which should not happen unasked.
+    private bool _useNameRules;
+
+    private void SetUseNameRules(bool use)
+    {
+        _useNameRules = use;
+        Rebuild();
+    }
 
     // The row filters: each a column (-1: none chosen yet) and the values to keep; a row must match every one.
     private sealed class RowFilter

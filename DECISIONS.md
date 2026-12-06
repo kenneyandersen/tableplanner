@@ -424,8 +424,9 @@ Wishes noted 2026-11-10, after testing (not started):
   seats; a parent's own people go to its "– other" group); parents left empty are removed; names used under another
   parent get " (Parent)" as on import. One undoable step (`GroupPaths.MoveTo`).
   - Each change is saved as a rule in the browser, for any project ("tableplanner:group-name-rules"; from the path as
-    imported, so names the import made unique match again), and the import wizard applies the rules to the rows'
-    group paths ("Saved group name rules moved 12 rows …"; `GroupPaths.Apply`, `ImportMapping.Build(…, nameRules)`). A
+    imported, so names the import made unique match again), and the import wizard can apply the rules to the rows'
+    group paths ("Saved group name rules moved 12 rows …"; `GroupPaths.Apply`, `ImportMapping.Build(…, nameRules)`):
+    only when "Use the N saved group name rules" is switched on in the wizard (off by default, the user's wish). A
     rule for a path replaces the old one, and rules leading to it then lead on. The rules can be seen and deleted in
     the dialog.
   - Tried on the user's sheet (656 people, 266 groups as written): 79 suggested splits applied, no errors.

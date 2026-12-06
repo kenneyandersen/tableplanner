@@ -400,3 +400,12 @@ code {
 /* People dialog: what the guest list says about a person, under their name; allergies stand out. */
 .person-details { display: block; margin: -4px 0 6px 2px; }
 .person-details .person-allergies { color: #d84315; font-weight: 600; margin-left: 6px; }
+
+/* Groups page: cleaning up group names, a row per group with its new path. */
+.cleanup-table { max-height: 55vh; overflow-y: auto; }
+.cleanup-table table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.cleanup-table th { text-align: left; position: sticky; top: 0; background: var(--mud-palette-surface); z-index: 1; padding: 4px 8px; }
+.cleanup-table td { padding: 2px 8px; vertical-align: middle; border-bottom: 1px solid var(--mud-palette-lines-default); }
+.cleanup-table td:nth-child(2) { width: 60px; text-align: right; }
+.cleanup-table td:nth-child(3) { width: 45%; }
+.cleanup-table tr.changed td:first-child { border-left: 3px solid var(--mud-palette-primary); }

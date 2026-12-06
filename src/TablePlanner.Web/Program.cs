@@ -13,5 +13,6 @@ builder.Services.AddScoped<ImageStore>();
 builder.Services.AddScoped<ProjectStore>();
 builder.Services.AddScoped<ProjectSession>();
 builder.Services.AddScoped<TemplateStore>();
+builder.Services.AddScoped<GroupNameRuleStore>();
 
 await builder.Build().RunAsync();

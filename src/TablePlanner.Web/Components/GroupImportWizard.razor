@@ -4,6 +4,7 @@
 @using TablePlanner.Export.Groups
 @using TablePlanner.Export.Tabular
 @inject IJSRuntime JS
+@inject TablePlanner.Web.Services.GroupNameRuleStore NameRules
 
 <MudDialog>
     <DialogContent>
@@ -226,6 +227,7 @@
         _roles = ImportMapping.Guess(header);
         _filters = [new()]; // the columns may have changed with the heading row
         _ruleNote = null;
+        _nameRules = await NameRules.LoadAsync();
         // A saved rule (from any project) that knows these columns: what each holds and the row filters, as last time.
         if (ImportRule.BestFor(await LoadRules(), header) is { } rule)
         {
@@ -295,7 +297,10 @@
     }
 
     private void Rebuild() => _result = ImportMapping.Build(Data, _roles,
-        [.. _filters.Where(f => f.Column >= 0).Select(f => (f.Column, f.Values))]);
+        [.. _filters.Where(f => f.Column >= 0).Select(f => (f.Column, f.Values))], _nameRules);
+
+    // Saved group name rules (from cleaning up group names on the Groups page), applied to the rows' groups.
+    private IReadOnlyList<TablePlanner.Core.Editing.GroupNameRule> _nameRules = [];
 
     // The row filters: each a column (-1: none chosen yet) and the values to keep; a row must match every one.
     private sealed class RowFilter

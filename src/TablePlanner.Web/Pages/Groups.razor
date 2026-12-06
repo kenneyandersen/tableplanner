@@ -3,6 +3,7 @@
 @inject IDialogService Dialogs
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
+@inject TablePlanner.Web.Services.GroupNameRuleStore NameRules
 @using TablePlanner.Export.Groups
 
 <PageTitle>Groups · Table Planner</PageTitle>
@@ -42,6 +43,7 @@
             @if (setup.Groups.Count > 0)
             {
                 <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="More" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                    <MudMenuItem Icon="@Icons.Material.Filled.CallSplit" OnClick="CleanUpNames">Clean up group names…</MudMenuItem>
                     <MudMenuItem Icon="@Icons.Material.Filled.DeleteSweep" OnClick="DeleteAllGroups">Delete all groups…</MudMenuItem>
                 </MudMenu>
             }
@@ -245,6 +247,50 @@
 </ProjectLoader>
 
 @code {
+    /// <summary>
+    /// Splits, renames, moves or merges groups by a new path each (<see cref="GroupCleanupDialog"/>), as one undoable
+    /// step, and saves each change as a rule for the next import (from the path as it was imported).
+    /// </summary>
+    private async Task CleanUpNames()
+    {
+        var rules = await NameRules.LoadAsync();
+        var dialog = await Dialogs.ShowAsync<GroupCleanupDialog>("Clean up group names",
+            new DialogParameters<GroupCleanupDialog> { { d => d.Setup, Session.Project!.Setup }, { d => d.Rules, rules } },
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+        if (await dialog.Result is not { Canceled: false, Data: GroupCleanupDialog.Result result })
+            return;
+
+        var kept = result.Rules.ToList();
+        var failed = new List<string>();
+        var done = 0;
+        if (result.Moves.Count > 0)
+            Session.History!.Execute("Clean up group names", p =>
+            {
+                foreach (var (groupId, path) in result.Moves)
+                {
+                    if (p.Setup.FindGroup(groupId) is not { } group)
+                        continue;
+                    var from = GroupPaths.AsImported(GroupPaths.PathOf(p.Setup, group));
+                    try
+                    {
+                        GroupPaths.MoveTo(p, groupId, path);
+                        kept = GroupPaths.WithRule(kept, new GroupNameRule(from, path));
+                        done++;
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        failed.Add($"{group.Name}: {ex.Message}");
+                    }
+                }
+            });
+        await NameRules.SaveAsync(kept);
+        _selected.Clear();
+        if (done > 0)
+            Snackbar.Add($"{done} groups changed; the rules are saved for the next import.", Severity.Success);
+        foreach (var message in failed)
+            Snackbar.Add(message, Severity.Warning);
+    }
+
     /// <summary>Removes every group (and their seats in the plan), after asking; undoable.</summary>
     private async Task DeleteAllGroups()
     {

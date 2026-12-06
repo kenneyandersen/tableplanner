@@ -295,4 +295,25 @@ public class ImportMappingTests
         Assert.NotNull(time);
         Assert.Equal(new DateTime(y, mo, d, h, mi, 0), new DateTime(time.Value.Year, time.Value.Month, time.Value.Day, time.Value.Hour, time.Value.Minute, 0));
     }
+
+    [Fact]
+    public void Saved_group_name_rules_split_and_merge_rows_on_import()
+    {
+        var data = ImportMapping.WithHeaderAt(Tabular.CsvFile.ReadRows(System.Text.Encoding.UTF8.GetBytes(
+            "Business unit;Project;Name\nDefence;Mobile (Team Phoenix);Ann\nDefence;Mobile / Team Phoenix;Bo\nGBS;GRIT (og kanel);Cy\nGBS;GRIT;Di\n")), 1);
+        Core.Editing.GroupNameRule[] rules =
+        [
+            new(["Defence", "Mobile (Team Phoenix)"], ["Defence", "Mobile", "Team Phoenix"]),
+            new(["Defence", "Mobile / Team Phoenix"], ["Defence", "Mobile", "Team Phoenix"]),
+            new(["GBS", "GRIT (og kanel)"], ["GBS", "GRIT"]),
+        ];
+
+        var file = ImportMapping.Build(data, [ColumnRole.Level1, ColumnRole.GroupName, ColumnRole.PersonName], nameRules: rules);
+
+        var phoenix = file.Groups.Single(g => g.Name == "Team Phoenix");
+        Assert.Equal("Mobile", phoenix.Parent);
+        Assert.Equal(["Ann", "Bo"], phoenix.Names);
+        Assert.Equal(["Cy", "Di"], file.Groups.Single(g => g.Name == "GRIT").Names);
+        Assert.Contains(file.Warnings, w => w.Text.Contains("rules moved 3 rows"));
+    }
 }

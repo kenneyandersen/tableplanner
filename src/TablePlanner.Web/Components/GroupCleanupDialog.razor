@@ -1,0 +1,152 @@
+@* Cleaning up group names from a guest list where people wrote two levels in one cell ("Mobile (Team Phoenix)",
+   "Insight, DNA", "GRIT - Service Desk") or the same group in several ways: a new path per group, suggested where
+   the name holds two levels, typed by hand otherwise. The same path for several groups merges them. The Groups page
+   applies the changes (one undoable step) and saves them as rules for the next import. *@
+@using TablePlanner.Core.Editing
+
+<MudDialog>
+    <TitleContent>Clean up group names</TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-2">
+            Give a group a new path to split, rename, move or merge it: e.g. <i>Defence › Mobile › Team Phoenix</i>
+            (use › or &gt; between the levels). Several groups with the same new path become one. Leave a path empty to keep
+            the group as it is. The changes are saved as rules, so the next import does the same.
+        </MudText>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-2">
+            <MudText Typo="Typo.body2">Suggest a split at</MudText>
+            <MudCheckBox T="bool" Value="_brackets" ValueChanged="@(v => { _brackets = v; Suggest(); })" Label="( )" Dense="true" />
+            <MudCheckBox T="bool" Value="_comma" ValueChanged="@(v => { _comma = v; Suggest(); })" Label="comma" Dense="true" />
+            <MudCheckBox T="bool" Value="_dash" ValueChanged="@(v => { _dash = v; Suggest(); })" Label="- / :" Dense="true" />
+            <MudSpacer />
+            <MudTextField T="string" @bind-Value="_search" Placeholder="Find" Immediate="true" Clearable="true" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Style="max-width: 220px" />
+        </MudStack>
+
+        <div class="cleanup-table">
+            <table>
+                <tr><th>Group now</th><th>People</th><th>New path</th></tr>
+                @foreach (var row in Shown())
+                {
+                    var r = row;
+                    <tr class="@(r.NewPath.Trim().Length > 0 ? "changed" : "")">
+                        <td>
+                            @if (r.Path.Count > 1)
+                            {
+                                <span class="mud-text-secondary">@GroupPaths.Format(r.Path.Take(r.Path.Count - 1)) › </span>
+                            }
+                            <b>@r.Path[^1]</b>
+                        </td>
+                        <td>@r.People</td>
+                        <td>
+                            <MudTextField T="string" Value="r.NewPath" ValueChanged="@(v => { r.NewPath = v ?? ""; r.Edited = true; })" Immediate="true"
+                                          Placeholder="unchanged" Margin="Margin.Dense" Variant="Variant.Outlined" Error="@(Problem(r) is not null)"
+                                          ErrorText="@Problem(r)" />
+                        </td>
+                    </tr>
+                }
+            </table>
+        </div>
+
+        <MudExpansionPanels Class="mt-3" Elevation="0">
+            <MudExpansionPanel Text="@($"Saved rules ({_rules.Count})")">
+                @if (_rules.Count == 0)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">None yet. They are saved when you apply changes here.</MudText>
+                }
+                @foreach (var rule in _rules.ToList())
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudText Typo="Typo.body2">@GroupPaths.Format(rule.From) → <b>@GroupPaths.Format(rule.To)</b></MudText>
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="Delete rule" OnClick="() => _rules.Remove(rule)" />
+                    </MudStack>
+                }
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(Changes().Count == 0 && !RulesChanged)" OnClick="Apply">
+            @(Changes().Count > 0 ? $"Apply {Changes().Count} changes" : "Save rules")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired] public EventSetup Setup { get; set; } = null!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<GroupNameRule> Rules { get; set; } = [];
+
+    /// <summary>What the dialog returns: the groups to move (by ID, to a path) and the rules to keep (some may be deleted).</summary>
+    public sealed record Result(IReadOnlyList<(Guid GroupId, IReadOnlyList<string> Path)> Moves, IReadOnlyList<GroupNameRule> Rules);
+
+    private sealed class Row
+    {
+        public required Group Group;
+        public required IReadOnlyList<string> Path;
+        public required int People;
+        public (GroupPaths.SplitKind Kind, IReadOnlyList<string> Parts)? Suggestion;
+        public string NewPath = "";
+        public bool Edited;
+    }
+
+    private List<Row> _rows = [];
+    private List<GroupNameRule> _rules = [];
+    private bool _brackets = true, _comma = true, _dash;
+    private string? _search;
+
+    private bool RulesChanged => _rules.Count != Rules.Count;
+
+    protected override void OnInitialized()
+    {
+        _rules = [.. Rules];
+        // The groups that hold people (no subgroups), by path, so variants of a name are next to each other.
+        _rows = Setup.Groups.Where(g => !Setup.HasChildren(g.Id))
+            .Select(g => new Row
+            {
+                Group = g,
+                Path = GroupPaths.PathOf(Setup, g),
+                People = g.PeopleCount,
+                Suggestion = GroupPaths.Suggest(g.Name, Setup.ParentOf(g)?.Name),
+            })
+            .OrderBy(r => GroupPaths.Format(r.Path), StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+        Suggest();
+    }
+
+    /// <summary>Fills in the suggested paths for the kinds of split chosen (rows typed by hand are left alone).</summary>
+    private void Suggest()
+    {
+        foreach (var row in _rows.Where(r => !r.Edited))
+        {
+            var use = row.Suggestion is { } s && s.Kind switch
+            {
+                GroupPaths.SplitKind.Brackets => _brackets,
+                GroupPaths.SplitKind.Comma => _comma,
+                _ => _dash,
+            };
+            row.NewPath = use ? GroupPaths.Format(row.Path.Take(row.Path.Count - 1).Concat(row.Suggestion!.Value.Parts)) : "";
+        }
+    }
+
+    private IEnumerable<Row> Shown() => string.IsNullOrWhiteSpace(_search)
+        ? _rows
+        : _rows.Where(r => GroupPaths.Format(r.Path).Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                           || r.NewPath.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    private static string? Problem(Row row)
+    {
+        var path = GroupPaths.Parse(row.NewPath);
+        return row.NewPath.Trim().Length > 0 && (path.Count == 0 || path.Count > GroupTree.MaxLevels)
+            ? $"1 to {GroupTree.MaxLevels} levels"
+            : null;
+    }
+
+    private List<(Guid GroupId, IReadOnlyList<string> Path)> Changes() => _rows
+        .Where(r => r.NewPath.Trim().Length > 0 && Problem(r) is null && !GroupPaths.SamePath(GroupPaths.Parse(r.NewPath), r.Path))
+        .Select(r => (r.Group.Id, GroupPaths.Parse(r.NewPath)))
+        .ToList();
+
+    private void Apply() => Dialog.Close(DialogResult.Ok(new Result(Changes(), _rules)));
+}

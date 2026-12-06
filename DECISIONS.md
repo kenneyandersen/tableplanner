@@ -415,6 +415,20 @@ Wishes noted 2026-11-10, after testing (not started):
 - **People without a group on import** (2026-12-06): no longer left out, but put in a group "Fri placering" (Danish, as the user asked)
   (`ImportMapping.FreeSeatingGroup`) at the top level, with one note in the wizard ("3 people have no group, department
   or team, and are put in 'Fri placering'"). A row without a group and without a name is still skipped.
+- **Cleaning up group names** (2026-12-06, the user's sign-up sheet: "Project (and optional team)" written as
+  "Mobile (Team Phoenix)", "Insight, DNA", "GRIT - Service Desk", "(Cura) Projects and Services", "GRIT (og kanel)",
+  …): the Groups page's ⋮ menu has "Clean up group names…", a table of the groups that hold people with their path and
+  a "New path" each ("Defence › Mobile › Team Phoenix"; › or > between levels). It is filled in where the name holds
+  two levels: brackets and commas by default, " - ", " / ", "//", ": " when ticked; a part equal to the parent's name
+  is dropped. Typed by hand for the rest; the same path for several groups merges them (people, numbers, names, wishes,
+  seats; a parent's own people go to its "– other" group); parents left empty are removed; names used under another
+  parent get " (Parent)" as on import. One undoable step (`GroupPaths.MoveTo`).
+  - Each change is saved as a rule in the browser, for any project ("tableplanner:group-name-rules"; from the path as
+    imported, so names the import made unique match again), and the import wizard applies the rules to the rows'
+    group paths ("Saved group name rules moved 12 rows …"; `GroupPaths.Apply`, `ImportMapping.Build(…, nameRules)`). A
+    rule for a path replaces the old one, and rules leading to it then lead on. The rules can be seen and deleted in
+    the dialog.
+  - Tried on the user's sheet (656 people, 266 groups as written): 79 suggested splits applied, no errors.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

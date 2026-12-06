@@ -1,3 +1,4 @@
+using TablePlanner.Core.Editing;
 using System.Globalization;
 using TablePlanner.Core.Model;
 using TablePlanner.Export.Tabular;
@@ -228,13 +229,14 @@ public static class ImportMapping
     /// over the whole sheet; then the <paramref name="filters"/> (column, values to keep) are applied. So someone whose
     /// latest sign-up is for another party (filtered out) is not imported from an earlier one.
     /// </remarks>
-    public static GroupFile Build(TabularData data, IReadOnlyList<ColumnRole> roles, IReadOnlyList<(int Column, IReadOnlyCollection<string> Values)>? filters = null)
+    public static GroupFile Build(TabularData data, IReadOnlyList<ColumnRole> roles, IReadOnlyList<(int Column, IReadOnlyCollection<string> Values)>? filters = null,
+        IReadOnlyList<GroupNameRule>? nameRules = null)
     {
         var messages = new List<ImportMessage>();
         var rows = WithoutEarlierSignUps(data, roles, messages);
         foreach (var (column, values) in filters ?? [])
             rows = OnlyWhere(rows, column, values);
-        var file = IsTreeOrPeople(roles) ? new TreeBuilder(rows, roles).Build() : GroupFile.Parse(AsCanonical(rows, roles));
+        var file = IsTreeOrPeople(roles) ? new TreeBuilder(rows, roles, nameRules ?? []).Build() : GroupFile.Parse(AsCanonical(rows, roles));
         return messages.Count > 0 ? file.WithWarnings(messages) : file;
     }
 
@@ -290,7 +292,7 @@ public static class ImportMapping
     }
 
     /// <summary>Builds groups from rows with levels and/or people (see <see cref="Build"/>).</summary>
-    private sealed class TreeBuilder(TabularData data, IReadOnlyList<ColumnRole> roles)
+    private sealed class TreeBuilder(TabularData data, IReadOnlyList<ColumnRole> roles, IReadOnlyList<GroupNameRule> nameRules)
     {
         private sealed class Node(string key, string name, string? parentKey, int row)
         {
@@ -315,6 +317,9 @@ public static class ImportMapping
         // People without a group, put in the FreeSeatingGroup.
         private int _withoutGroup;
 
+        // Rows whose group path a saved rule changed.
+        private int _renamedByRules;
+
         private string Text(TabularRow row, ColumnRole role) =>
             string.Join(" ", Enumerable.Range(0, roles.Count).Where(i => roles[i] == role).Select(i => row.Cell(i).Trim()).Where(t => t.Length > 0));
 
@@ -322,6 +327,8 @@ public static class ImportMapping
         {
             foreach (var row in data.Rows)
                 ReadRow(row);
+            if (_renamedByRules > 0)
+                _warnings.Insert(0, new(null, $"Saved group name rules moved {_renamedByRules} {(_renamedByRules == 1 ? "row" : "rows")} to another group (e.g. split or merged)."));
             if (_withoutGroup > 0)
                 _warnings.Insert(0, new(null, _withoutGroup == 1
                     ? $"1 person has no group, department or team, and is put in '{FreeSeatingGroup}'."
@@ -403,6 +410,14 @@ public static class ImportMapping
                 // A person without a group: seated with the others without one, in a group of its own.
                 path = [FreeSeatingGroup];
                 _withoutGroup++;
+            }
+
+            // Saved rules from cleaning up group names (Groups page): e.g. "Defence › Mobile (Team Phoenix)" goes to
+            // "Defence › Mobile › Team Phoenix".
+            if (nameRules.Count > 0 && GroupPaths.Apply(nameRules, path) is var ruled && !GroupPaths.SamePath(ruled, path))
+            {
+                path = [.. ruled];
+                _renamedByRules++;
             }
 
             // The path of groups, from the top level down; the row belongs to the last.

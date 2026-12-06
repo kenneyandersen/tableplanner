@@ -167,7 +167,7 @@ public class ImportMappingTests
 
         var file = ImportMapping.Build(data, [ColumnRole.GroupName, ColumnRole.PersonName]);
 
-        // Not left out: Ann goes to "Free seating" (with anyone else without a group), with a note.
+        // Not left out: Ann goes to "Fri placering" (with anyone else without a group), with a note.
         Assert.Empty(file.Errors);
         var free = file.Groups.Single(g => g.Name == ImportMapping.FreeSeatingGroup);
         Assert.Equal(["Ann"], free.Names);

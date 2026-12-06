@@ -65,7 +65,7 @@ public sealed record GuestListSheet(string Name, IReadOnlyList<TabularRow> Rows)
 public static class ImportMapping
 {
     /// <summary>The group for people in a guest list without a group, department or team.</summary>
-    public const string FreeSeatingGroup = "Free seating";
+    public const string FreeSeatingGroup = "Fri placering";
 
     /// <summary>Reads every sheet of a .xlsx, or the one "sheet" of a .csv/.txt. Throws <see cref="TabularFormatException"/> with a message for the user.</summary>
     public static IReadOnlyList<GuestListSheet> ReadSheets(string fileName, byte[] content)

@@ -396,3 +396,21 @@ code {
 .context-menu .context-heading { padding: 6px 14px 2px; font-size: 0.75rem; font-weight: 600; color: var(--mud-palette-text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
 .context-menu .context-item { padding: 5px 14px; cursor: pointer; }
 .context-menu .context-item:hover { background: var(--mud-palette-action-default-hover); }
+
+/* People dialog: what the guest list says about a person, under their name; allergies stand out. */
+.person-details { display: block; margin: -4px 0 6px 2px; }
+.person-details .person-allergies { color: #d84315; font-weight: 600; margin-left: 6px; }
+
+/* Groups page: cleaning up group names, a row per group with its new path. */
+.cleanup-table { max-height: 55vh; overflow-y: auto; }
+.cleanup-table table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.cleanup-table th { text-align: left; position: sticky; top: 0; background: var(--mud-palette-surface); z-index: 1; padding: 4px 8px; }
+.cleanup-table td { padding: 2px 8px; vertical-align: middle; border-bottom: 1px solid var(--mud-palette-lines-default); }
+.cleanup-table td:nth-child(2) { width: 60px; text-align: right; }
+.cleanup-table td:nth-child(3) { width: 45%; }
+.cleanup-table tr.changed td:first-child { border-left: 3px solid var(--mud-palette-primary); }
+
+/* Groups page: drag a group by its handle onto another to merge them. */
+.merge-handle { cursor: grab; color: var(--mud-palette-text-disabled); display: inline-flex; margin-right: 2px; }
+.merge-handle:hover { color: var(--mud-palette-text-secondary); }
+.merge-target.drop-over { outline: 2px dashed var(--mud-palette-primary); outline-offset: 2px; border-radius: 4px; }

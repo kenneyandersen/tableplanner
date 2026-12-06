@@ -386,7 +386,8 @@ Wishes noted 2026-11-10, after testing (not started):
   snapped to the grid, and selected. The browser's own menu is not shown on the canvas; Escape or a click elsewhere
   closes it; in the lower half of the window it opens upwards. Not while drawing walls or setting the scale.
 - **Filtering rows on import** (2026-12-06, the user: sign-ups for several parties in one sheet): step 2 of the import
-  wizard has "Only rows where [column] is [values]", the values listed with their row counts, chosen one or more
+  wizard has "Only rows where [column] is [values]" (and "Add filter" for more lines: "and where …", a row must match
+  every line; each line lists the values among the rows the lines above keep), the values with their row counts, one or more
   (trimmed, case ignored; `ImportMapping.OnlyWhere`, `ValuesIn`). The groups and preview follow the filter; going
   forward from step 1 again clears it.
 - **For tomorrow (noted 2026-11-11 evening)**:

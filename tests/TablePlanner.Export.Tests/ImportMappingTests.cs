@@ -213,5 +213,9 @@ public class ImportMappingTests
         Assert.Equal(3, file.Groups.Sum(g => g.PeopleCount));
         Assert.DoesNotContain(file.Groups.SelectMany(g => g.Names ?? []), n => n == "Bo");
         Assert.Same(data, ImportMapping.OnlyWhere(data, 0, []));
+        // Two filters: the party, then the team among those rows.
+        var teamB = ImportMapping.OnlyWhere(aarhus, 1, ["B"]);
+        Assert.Equal(["Cy", "Di"], teamB.Rows.Select(r => r.Cell(2)));
+        Assert.Equal([("A", 1), ("B", 2)], ImportMapping.ValuesIn(aarhus, 1).OrderBy(v => v.Value));
     }
 }

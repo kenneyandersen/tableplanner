@@ -47,31 +47,52 @@
         else
         {
             var data = Data;
-            @* Only some rows, e.g. the sign-ups for one party out of a sheet with several. *@
-            <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
-                <MudText Typo="Typo.body2">Only rows where</MudText>
-                <MudSelect T="int" Value="_filterColumn" ValueChanged="SetFilterColumn" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 180px">
-                    <MudSelectItem Value="-1">(all rows)</MudSelectItem>
-                    @for (var c = 0; c < data.Header.Count; c++)
-                    {
-                        var column = c;
-                        <MudSelectItem Value="column">@(data.Header[column].Trim().Length > 0 ? data.Header[column] : $"Column {column + 1}")</MudSelectItem>
-                    }
-                </MudSelect>
-                @if (_filterColumn >= 0)
+            @* Only some rows, e.g. the sign-ups for one party out of a sheet with several; a row must match every line. *@
+            <div class="mb-3">
+                @for (var i = 0; i < _filters.Count; i++)
                 {
-                    <MudText Typo="Typo.body2">is</MudText>
-                    <MudSelect T="string" MultiSelection="true" SelectedValues="_filterValues" SelectedValuesChanged="SetFilterValues"
-                               Placeholder="choose one or more" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 240px"
-                               MultiSelectionTextFunc="@(v => string.Join(", ", v))">
-                        @foreach (var (value, rows) in ImportMapping.ValuesIn(data, _filterColumn))
+                    var filter = _filters[i];
+                    var before = FilteredBy(i);
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                        <MudText Typo="Typo.body2" Style="min-width: 110px">@(i == 0 ? "Only rows where" : "and where")</MudText>
+                        <MudSelect T="int" Value="filter.Column" ValueChanged="@(c => SetFilterColumn(filter, c))" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 180px">
+                            <MudSelectItem Value="-1">(choose a column)</MudSelectItem>
+                            @for (var c = 0; c < data.Header.Count; c++)
+                            {
+                                var column = c;
+                                <MudSelectItem Value="column">@(data.Header[column].Trim().Length > 0 ? data.Header[column] : $"Column {column + 1}")</MudSelectItem>
+                            }
+                        </MudSelect>
+                        @if (filter.Column >= 0)
                         {
-                            <MudSelectItem Value="value">@(value.Length > 0 ? value : "(empty)") (@rows)</MudSelectItem>
+                            <MudText Typo="Typo.body2">is</MudText>
+                            <MudSelect T="string" MultiSelection="true" SelectedValues="filter.Values" SelectedValuesChanged="@(v => SetFilterValues(filter, v))"
+                                       Placeholder="choose one or more" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 240px"
+                                       MultiSelectionTextFunc="@(v => string.Join(", ", v))">
+                                @* Values (and counts) among the rows the lines above keep. *@
+                                @foreach (var (value, rows) in ImportMapping.ValuesIn(before, filter.Column))
+                                {
+                                    <MudSelectItem Value="value">@(value.Length > 0 ? value : "(empty)") (@rows)</MudSelectItem>
+                                }
+                            </MudSelect>
                         }
-                    </MudSelect>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@FilteredData.Rows.Count of @data.Rows.Count rows</MudText>
+                        @if (filter.Column >= 0 || _filters.Count > 1)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="Remove this filter" OnClick="() => RemoveFilter(filter)" />
+                        }
+                    </MudStack>
                 }
-            </MudStack>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    @if (_filters[^1].Column >= 0)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Add" OnClick="AddFilter">Add filter</MudButton>
+                    }
+                    @if (_filters.Any(f => f.Column >= 0 && f.Values.Count > 0))
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@FilteredData.Rows.Count of @data.Rows.Count rows</MudText>
+                    }
+                </MudStack>
+            </div>
 
             <MudText Typo="Typo.body2" Class="mb-2">
                 <b>2. What is in each column?</b> Rows can be groups (with a number of people), people (with their department,
@@ -189,7 +210,7 @@
     {
         var header = Data.Header;
         _roles = ImportMapping.Guess(header);
-        (_filterColumn, _filterValues) = (-1, []); // the columns may have changed with the heading row
+        _filters = [new()]; // the columns may have changed with the heading row
         // A file with the same headings as before gets the same choices.
         try
         {
@@ -215,21 +236,40 @@
 
     private void Rebuild() => _result = ImportMapping.Build(FilteredData, _roles);
 
-    // The row filter: a column (-1: none) and the values to keep.
-    private int _filterColumn = -1;
-    private IReadOnlyCollection<string> _filterValues = [];
-
-    private TabularData FilteredData => ImportMapping.OnlyWhere(Data, _filterColumn, _filterValues);
-
-    private void SetFilterColumn(int column)
+    // The row filters: each a column (-1: none chosen yet) and the values to keep; a row must match every one.
+    private sealed class RowFilter
     {
-        (_filterColumn, _filterValues) = (column, []);
+        public int Column = -1;
+        public IReadOnlyCollection<string> Values = [];
+    }
+
+    private List<RowFilter> _filters = [new()];
+
+    /// <summary>The rows the filters before <paramref name="count"/> keep (all of them: the data after every filter).</summary>
+    private TabularData FilteredBy(int count) =>
+        _filters.Take(count).Aggregate(Data, (data, f) => ImportMapping.OnlyWhere(data, f.Column, f.Values));
+
+    private TabularData FilteredData => FilteredBy(_filters.Count);
+
+    private void SetFilterColumn(RowFilter filter, int column)
+    {
+        (filter.Column, filter.Values) = (column, []);
         Rebuild();
     }
 
-    private void SetFilterValues(IReadOnlyCollection<string> values)
+    private void SetFilterValues(RowFilter filter, IReadOnlyCollection<string> values)
     {
-        _filterValues = values.ToList();
+        filter.Values = values.ToList();
+        Rebuild();
+    }
+
+    private void AddFilter() => _filters.Add(new RowFilter());
+
+    private void RemoveFilter(RowFilter filter)
+    {
+        _filters.Remove(filter);
+        if (_filters.Count == 0)
+            _filters.Add(new RowFilter());
         Rebuild();
     }
 

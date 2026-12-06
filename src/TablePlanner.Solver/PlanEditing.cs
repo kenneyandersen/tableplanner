@@ -10,10 +10,10 @@ namespace TablePlanner.Solver;
 public static class PlanEditing
 {
     /// <summary>
-    /// Seats for moving a whole group to <paramref name="start"/>: the free seats (or its own) nearest the dropped seat,
-    /// those at the same table first, then the nearest at other tables on the same floor; so a small group stays at the
-    /// table it is dropped on when it fits there, around the drop point. The group never ends up on another floor than
-    /// the one clicked. Null when that floor does not have enough free seats.
+    /// Seats for moving a whole group to <paramref name="start"/>: a compact block grown from the dropped seat, filling pairs
+    /// across the table as the solver does (see the code), at the dropped table while it fits, then the nearest other
+    /// tables on the same floor. The group never ends up on another floor than the one clicked. Null when that floor does
+    /// not have enough free seats.
     /// </summary>
     public static IReadOnlyList<SeatId>? SeatsForMove(SeatingProblem problem, SeatingAssignment assignment, Guid groupId, SeatId start)
     {
@@ -29,53 +29,62 @@ public static class PlanEditing
         if (!Usable(startSeat) && plan[startSeat] >= 0)
             return null;
 
-        // Grows from the dropped seat to its neighbours (next to, across, diagonal, back to back), cheapest first, never
-        // through another group's seats; going on to another table costs extra, so the group stays at the dropped table
-        // while it fits there. If that runs out, it goes on from the nearest usable seat left (same table first).
+        // Grows from the dropped seat one seat at a time, like the solver's score: the next seat is the free one that sits
+        // next to, across from or diagonal to the most of the seats chosen so far (weighted as in the score), so a group
+        // fills pairs across the table rather than a strip along one side; at the dropped table first, then (going on)
+        // other tables; ties go to the seat nearest the drop point. Never through another group's seats. If nothing
+        // usable touches the chosen seats, it goes on from the nearest usable seat left (same table first).
+        var p = problem.Priorities;
+        var weight = new Dictionary<(int, int), double>();
         var neighbours = new List<int>[seats.Count];
         foreach (var e in problem.Graph.Edges)
         {
             (neighbours[e.A] ??= []).Add(e.B);
             (neighbours[e.B] ??= []).Add(e.A);
+            var w = e.Relation switch
+            {
+                Core.Graph.SeatRelation.NextTo => p.NextToWeight,
+                Core.Graph.SeatRelation.Across => p.AcrossWeight,
+                Core.Graph.SeatRelation.Diagonal => p.DiagonalWeight,
+                _ => p.BackToBackWeight,
+            };
+            weight[(e.A, e.B)] = weight[(e.B, e.A)] = Math.Max(w, 0.1);
         }
-        var cost = new Dictionary<int, double> { [startSeat] = 0 };
-        var queue = new PriorityQueue<int, double>();
-        queue.Enqueue(startSeat, 0);
-        var chosen = new List<int>(size);
-        var taken = new HashSet<int>();
+
+        var chosen = new List<int>(size) { startSeat };
+        var taken = new HashSet<int> { startSeat };
+        // Per candidate seat: how strongly it is tied to the chosen seats.
+        var tie = new Dictionary<int, double>();
+        void Add(int s)
+        {
+            foreach (var n in neighbours[s] ?? [])
+                if (!taken.Contains(n) && Usable(n))
+                    tie[n] = tie.GetValueOrDefault(n) + weight[(s, n)];
+        }
+        Add(startSeat);
         while (chosen.Count < size)
         {
-            if (queue.Count == 0)
-            {
-                var next = seats.Where(s => !taken.Contains(s.Index) && Usable(s.Index))
-                    .OrderBy(s => s.TableIndex != origin.TableIndex).ThenBy(s => Distance(s.Position, origin.Position)).ThenBy(s => s.Index)
-                    .Select(s => (int?)s.Index).FirstOrDefault();
-                if (next is not { } seed)
-                    break;
-                cost[seed] = 1000 + Distance(seats[seed].Position, origin.Position);
-                queue.Enqueue(seed, cost[seed]);
-            }
-            var s = queue.Dequeue();
-            if (!taken.Add(s))
-                continue;
-            chosen.Add(s);
-            foreach (var n in neighbours[s] ?? [])
-            {
-                if (taken.Contains(n) || !Usable(n))
-                    continue;
-                var c = cost[s] + Distance(seats[s].Position, seats[n].Position) + (seats[n].TableIndex != seats[s].TableIndex ? OtherTableCost : 0);
-                if (!cost.TryGetValue(n, out var known) || c < known)
-                {
-                    cost[n] = c;
-                    queue.Enqueue(n, c);
-                }
-            }
+            int next;
+            if (tie.Count > 0)
+                next = tie.Keys
+                    .OrderBy(s => seats[s].TableIndex != origin.TableIndex)
+                    .ThenByDescending(s => tie[s])
+                    .ThenBy(s => Distance(seats[s].Position, origin.Position))
+                    .ThenBy(s => s)
+                    .First();
+            else if (seats.Where(s => !taken.Contains(s.Index) && Usable(s.Index))
+                         .OrderBy(s => s.TableIndex != origin.TableIndex).ThenBy(s => Distance(s.Position, origin.Position)).ThenBy(s => s.Index)
+                         .Select(s => (int?)s.Index).FirstOrDefault() is { } seed)
+                next = seed;
+            else
+                break;
+            tie.Remove(next);
+            taken.Add(next);
+            chosen.Add(next);
+            Add(next);
         }
         return chosen.Count == size ? chosen.Select(s => seats[s].Id).ToList() : null;
     }
-
-    /// <summary>Extra cost (as metres) for a moved group going on to another table, so it stays at the dropped one while it fits.</summary>
-    private const double OtherTableCost = 10;
 
     /// <summary>
     /// Seats for swapping two groups: <paramref name="a"/> starts where <paramref name="b"/> sat, and <paramref name="b"/>

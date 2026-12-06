@@ -114,4 +114,26 @@ public class PlanEditingTests
         Assert.Equal(4, seats!.Count);
         Assert.All(seats, s => Assert.Equal(first.Id, s.TableId));
     }
+
+    [Fact]
+    public void A_dropped_group_fills_pairs_across_the_table_rather_than_a_strip_along_one_side()
+    {
+        // The user's case: a group dropped on a top seat ended up as one on the top and the rest along the bottom.
+        var table = new Table { Number = 112, SeatsPerSide = 8 };
+        var browns = new Group { Name = "Browns", PeopleCount = 6 };
+        var project = new EventProject();
+        project.Setup.Floors.Add(new Floor { Name = "Ground", Number = 1, Tables = [table] });
+        project.Setup.Groups.Add(browns);
+        var problem = SeatingProblem.Create(project.Setup, project.Priorities);
+
+        var seats = PlanEditing.SeatsForMove(problem, project.CurrentAssignment, browns.Id, new SeatId(table.Id, 3))!;
+
+        // Three columns, each with both seats: top 3..5 (or 1..3) and the bottom seats across from them.
+        var top = seats.Where(s => s.Index < 8).Select(s => s.Index).Order().ToList();
+        var bottom = seats.Where(s => s.Index >= 8).Select(s => s.Index - 8).Order().ToList();
+        Assert.Equal(3, top.Count);
+        Assert.Equal(top, bottom);
+        Assert.Equal(top[0] + 2, top[^1]);
+        Assert.Contains(3, top);
+    }
 }

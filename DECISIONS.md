@@ -366,6 +366,10 @@ Wishes noted 2026-11-10, after testing (not started):
   back to back), cheapest first, never through another group, and going on to another table costs as much as 10 m, so
   it stays at the dropped table while it fits there (`PlanEditing.SeatsForMove`). Was: the solver's fill order from
   the dropped seat, which runs on to the next table.
+  Then (same day, the user: the last two of a dropped group should face each other, not go on along one side): the
+  next seat is the free one tied most strongly to the seats chosen so far (next to, across, diagonal, weighted as in
+  the score), the dropped table first, ties to the nearest; so a group fills pairs across the table like the solver.
+  Distance alone grew a strip along one side (the next seat along is 0.6 m away, the one across about 1.5 m).
 - **Dragging no longer lags**: the plan was drawn again on every pointer move (every 5 cm) so the dragged name could
   follow; now the name is moved directly in the page (`tablePlanner.moveGhost`) and the plan is drawn again only when
   the seat under the pointer, and so the preview, changes.

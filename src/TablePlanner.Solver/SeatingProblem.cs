@@ -130,6 +130,27 @@ public sealed class SeatingProblem
 
     public SeatGraph Graph { get; }
 
+    /// <summary>Per seat: its neighbours in the graph and how they relate (made on first use, then kept).</summary>
+    internal IReadOnlyList<(int Seat, Core.Graph.SeatRelation Relation)>[] SeatNeighbours => _seatNeighbours ??= BuildNeighbours();
+
+    private List<(int Seat, Core.Graph.SeatRelation Relation)>[]? _seatNeighbours;
+
+    /// <summary>Every seat in the solver's fill order (made on first use, then kept; for moves by hand).</summary>
+    internal IReadOnlyList<int> FillOrder => _fillOrder ??= SeatSequence.FillOrder(Graph);
+
+    private List<int>? _fillOrder;
+
+    private List<(int Seat, Core.Graph.SeatRelation Relation)>[] BuildNeighbours()
+    {
+        var neighbours = Enumerable.Range(0, Graph.Seats.Count).Select(_ => new List<(int, Core.Graph.SeatRelation)>()).ToArray();
+        foreach (var e in Graph.Edges)
+        {
+            neighbours[e.A].Add((e.B, e.Relation));
+            neighbours[e.B].Add((e.A, e.Relation));
+        }
+        return neighbours;
+    }
+
     /// <summary>The groups that can be seated (at least 1 person), in setup order. Plans refer to them by index.</summary>
     public IReadOnlyList<Group> Groups { get; }
 

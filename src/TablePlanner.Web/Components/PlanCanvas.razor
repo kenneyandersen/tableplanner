@@ -61,7 +61,7 @@
                             class="seat @(seat.IsDisabled ? "disabled" : "") @(group is null ? "empty" : "taken") @(dimmed ? "dimmed" : "") @(group is not null && IsSelected(groupId) ? "highlighted" : "") @(group is not null && Pinned.Contains(groupId) ? "pinned" : "") @DropClass(seatId)"
                             style="@(group is null ? null : $"fill: {Colours.GetValueOrDefault(groupId, "#ccc")}")"
                             @onclick="() => SeatClicked.InvokeAsync(seatId)" @onclick:stopPropagation="true"
-                            @onpointerdown="e => OnGroupPointerDown(e, group?.Id, seatId)">
+                            @onpointerdown="e => OnGroupPointerDown(e, group?.Id, seatId)" data-seat="@SeatKey(seatId)">
                         <title>@(seat.IsDisabled ? $"Table {table.Number}, seat not available" : SeatTitle(table, group))</title>
                     </circle>
                     @if (seat.IsDisabled)
@@ -190,7 +190,7 @@
     protected override void OnParametersSet()
     {
         if (ListDrag is null && _drag is { IsListDrag: true })
-            _drag = null;
+            EndDrag();
         _groupAt = Assignment.Seats.GroupBy(s => s.Seat).ToDictionary(g => g.Key, g => g.First().GroupId);
         // With a level shown, the names on the tables are those of the groups at that level.
         _labelAt = ShowLevel > 0
@@ -252,9 +252,9 @@
     }
 
     /// <summary>
-    /// Follows the dragged group to <paramref name="at"/>. True when the plan should be drawn again: only when the seat
-    /// under the pointer (and so the preview) changes. Otherwise only the dragged name moves, directly in the page, as
-    /// drawing the whole plan on every pointer move made dragging lag.
+    /// Follows the dragged group to <paramref name="at"/>. True when the plan should be drawn again: only at the start
+    /// of a drag (for the dragged name). After that nothing is drawn again while dragging: the name moves and the
+    /// preview seats are marked directly in the page, as drawing the whole floor made dragging lag.
     /// </summary>
     private bool Track(DragState drag, Point at)
     {
@@ -267,7 +267,9 @@
             drag.Preview = target is not { } seat ? null
                 : drag.FromSeat is not null ? PersonPreview(drag, seat)
                 : DropPreview?.Invoke(drag.GroupId, seat) is { } seats ? [.. seats] : null;
-            return true;
+            if (first)
+                return true;
+            MarkDrop(drag);
         }
         if (first)
             return true;
@@ -278,6 +280,35 @@
 
     // The dragged name's element, moved by tablePlanner.moveGhost.
     private readonly string _ghostId = $"drag-ghost-{Guid.NewGuid():N}";
+
+    /// <summary>A seat's key in the page (data-seat), for marking the preview without drawing the floor again.</summary>
+    private static string SeatKey(SeatId seat) => $"{seat.TableId:N}-{seat.Index}";
+
+    // Whether preview marks were set in the page (and must be cleared when the drag ends).
+    private bool _marked;
+
+    /// <summary>Marks the preview seats (blue), or the seat under the pointer as not possible (red), directly in the page.</summary>
+    private void MarkDrop(DragState drag)
+    {
+        if (JS is not IJSInProcessRuntime js)
+        {
+            _render = true;
+            return;
+        }
+        var targets = drag.Preview?.Select(SeatKey).ToArray() ?? [];
+        var invalid = drag.Preview is null && drag.Target is { } t ? SeatKey(t) : null;
+        js.InvokeVoid("tablePlanner.markDrop", _svg, targets, invalid);
+        _marked = true;
+    }
+
+    /// <summary>Ends a drag: clears the preview marks set in the page.</summary>
+    private void EndDrag()
+    {
+        _drag = null;
+        if (_marked && JS is IJSInProcessRuntime js)
+            js.InvokeVoid("tablePlanner.markDrop", _svg, Array.Empty<string>(), null);
+        _marked = false;
+    }
 
     // A group dragged from the list: drag events carry screen positions, converted with the SVG's position on screen.
     private async Task OnListDragEnter(DragEventArgs e)
@@ -305,7 +336,7 @@
         // The drop has its own position: the last dragover may be a little behind the pointer.
         if (ToFloor(e) is { } at)
             Track(drag, at);
-        _drag = null;
+        EndDrag();
         if (drag.Target is { } seat)
             await GroupDropped.InvokeAsync((drag.GroupId, seat));
     }
@@ -318,7 +349,7 @@
             _render = false;
             return;
         }
-        _drag = null;
+        EndDrag();
         // The click that follows a drag lands on the SVG itself; it must not deselect.
         _justDropped = true;
         if (drag.FromSeat is { } from)
@@ -333,7 +364,7 @@
     private void CancelDrag()
     {
         _render = _drag is { Started: true };
-        _drag = null;
+        EndDrag();
     }
 
     private async Task OnBackgroundClick()

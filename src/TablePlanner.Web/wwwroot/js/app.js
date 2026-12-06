@@ -103,6 +103,18 @@ window.tablePlanner = {
         document.getElementById(id)?.setAttribute("transform", `translate(${x} ${y})`);
     },
 
+    /**
+     * Marks where a dragged group would go on the plan: the seats (by their data-seat key) get "drop-target", or the seat
+     * under the pointer "drop-invalid" when it cannot go there. Earlier marks are cleared; no keys clears them all.
+     */
+    markDrop(svg, targets, invalid) {
+        svg.querySelectorAll(".drop-target, .drop-invalid").forEach(el => el.classList.remove("drop-target", "drop-invalid"));
+        for (const key of targets)
+            svg.querySelector(`[data-seat="${key}"]`)?.classList.add("drop-target");
+        if (invalid)
+            svg.querySelector(`[data-seat="${invalid}"]`)?.classList.add("drop-invalid");
+    },
+
     /** Keeps sending pointer events to the element while dragging, even when the pointer leaves it. */
     capturePointer(element, pointerId) {
         try {

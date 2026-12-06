@@ -373,6 +373,11 @@ Wishes noted 2026-11-10, after testing (not started):
 - **Dragging no longer lags**: the plan was drawn again on every pointer move (every 5 cm) so the dragged name could
   follow; now the name is moved directly in the page (`tablePlanner.moveGhost`) and the plan is drawn again only when
   the seat under the pointer, and so the preview, changes.
+  Then (2026-12-06, still sluggish at times): nothing is drawn again during a drag after its start; the preview seats
+  are marked in the page as well (`tablePlanner.markDrop`, by each seat's data-seat key, cleared when the drag ends),
+  since drawing the floor (seats, group names, tooltips) on every change of the seat under the pointer was the cost.
+  The seat neighbours and fill order a preview needs are made once per setup (`SeatingProblem.SeatNeighbours`,
+  `FillOrder`) instead of on every preview.
 - **Deleting many projects** (2026-11-12, the user: filling up with test projects): a ⋮ menu on the projects page with
   "Delete test projects" (those named "Test – …", made by "Create test projects") and "Delete all projects…", each
   after a confirmation with the count.

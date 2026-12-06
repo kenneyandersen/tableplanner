@@ -35,21 +35,14 @@ public static class PlanEditing
         // other tables; ties go to the seat nearest the drop point. Never through another group's seats. If nothing
         // usable touches the chosen seats, it goes on from the nearest usable seat left (same table first).
         var p = problem.Priorities;
-        var weight = new Dictionary<(int, int), double>();
-        var neighbours = new List<int>[seats.Count];
-        foreach (var e in problem.Graph.Edges)
+        double Weight(Core.Graph.SeatRelation relation) => Math.Max(0.1, relation switch
         {
-            (neighbours[e.A] ??= []).Add(e.B);
-            (neighbours[e.B] ??= []).Add(e.A);
-            var w = e.Relation switch
-            {
-                Core.Graph.SeatRelation.NextTo => p.NextToWeight,
-                Core.Graph.SeatRelation.Across => p.AcrossWeight,
-                Core.Graph.SeatRelation.Diagonal => p.DiagonalWeight,
-                _ => p.BackToBackWeight,
-            };
-            weight[(e.A, e.B)] = weight[(e.B, e.A)] = Math.Max(w, 0.1);
-        }
+            Core.Graph.SeatRelation.NextTo => p.NextToWeight,
+            Core.Graph.SeatRelation.Across => p.AcrossWeight,
+            Core.Graph.SeatRelation.Diagonal => p.DiagonalWeight,
+            _ => p.BackToBackWeight,
+        });
+        var neighbours = problem.SeatNeighbours;
 
         var chosen = new List<int>(size) { startSeat };
         var taken = new HashSet<int> { startSeat };
@@ -57,9 +50,9 @@ public static class PlanEditing
         var tie = new Dictionary<int, double>();
         void Add(int s)
         {
-            foreach (var n in neighbours[s] ?? [])
+            foreach (var (n, relation) in neighbours[s])
                 if (!taken.Contains(n) && Usable(n))
-                    tie[n] = tie.GetValueOrDefault(n) + weight[(s, n)];
+                    tie[n] = tie.GetValueOrDefault(n) + Weight(relation);
         }
         Add(startSeat);
         while (chosen.Count < size)
@@ -93,7 +86,7 @@ public static class PlanEditing
     /// </summary>
     public static IReadOnlyDictionary<Guid, IReadOnlyList<SeatId>> SeatsForSwap(SeatingProblem problem, SeatingAssignment assignment, Guid a, Guid b)
     {
-        var order = SeatSequence.FillOrder(problem.Graph);
+        var order = problem.FillOrder;
         var position = new Dictionary<SeatId, int>();
         for (var i = 0; i < order.Count; i++)
             position[problem.Graph.Seats[order[i]].Id] = i;

@@ -51,6 +51,13 @@
                 <b>2. What is in each column?</b> Rows can be groups (with a number of people), people (with their department,
                 team or group), or a mix. Columns set to "ignore" are not imported.
             </MudText>
+            @if (_ruleNote is { } note)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                    @note
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Class="ml-2" OnClick="StartOver">Start over</MudButton>
+                </MudAlert>
+            }
             <div class="import-columns">
                 <table>
                     @for (var c = 0; c < data.Header.Count; c++)
@@ -174,7 +181,6 @@
 
 @code {
     private const int MaxTreeLines = 40;
-    private const string StorageKey = "tableplanner:import-columns:";
 
     [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
 
@@ -219,20 +225,66 @@
         var header = Data.Header;
         _roles = ImportMapping.Guess(header);
         _filters = [new()]; // the columns may have changed with the heading row
-        // A file with the same headings as before gets the same choices.
+        _ruleNote = null;
+        // A saved rule (from any project) that knows these columns: what each holds and the row filters, as last time.
+        if (ImportRule.BestFor(await LoadRules(), header) is { } rule)
+        {
+            var (roles, filters) = rule.ApplyTo(header);
+            _roles = [.. roles.Select((r, i) => r ?? _roles[i])];
+            if (filters.Count > 0)
+                _filters = [.. filters.Select(f => new RowFilter { Column = f.Column, Values = f.Values })];
+            var known = roles.Count(r => r is not null);
+            _ruleNote = $"Using the import rule saved {rule.SavedAt.ToLocalTime():d MMM yyyy HH:mm}" +
+                (known < header.Count(h => h.Trim().Length > 0) ? $" (it knows {known} of the {header.Count} columns; the others are guessed)." : ".");
+        }
+        _step = 2;
+        Rebuild();
+    }
+
+    // ---- Saved import rules (in the browser, for any project) ----
+
+    private const string RulesKey = "tableplanner:import-rules";
+
+    /// <summary>At most this many rules are kept, the latest.</summary>
+    private const int MaxRules = 20;
+
+    /// <summary>Says that a saved rule was used, with a way back to the guesses.</summary>
+    private string? _ruleNote;
+
+    private async Task<List<ImportRule>> LoadRules()
+    {
         try
         {
-            if (await JS.InvokeAsync<string?>("localStorage.getItem", StorageKey + Signature(header)) is { } saved)
-            {
-                var roles = saved.Split(',').Select(r => Enum.TryParse<ColumnRole>(r, out var role) ? role : ColumnRole.Ignore).ToList();
-                if (roles.Count == header.Count)
-                    _roles = roles;
-            }
+            if (await JS.InvokeAsync<string?>("localStorage.getItem", RulesKey) is { } json)
+                return ImportRules.FromJson(json);
         }
         catch (JSException)
         {
         }
-        _step = 2;
+        return [];
+    }
+
+    /// <summary>Saves the rule for this file's columns, replacing an earlier one for the same columns.</summary>
+    private async Task SaveRule()
+    {
+        var header = Data.Header;
+        var rule = ImportRule.From(header, _roles, _filters.Where(f => f.Column >= 0).Select(f => (f.Column, f.Values)), DateTime.UtcNow);
+        var rules = (await LoadRules()).Where(r => !r.IsFor(header)).Prepend(rule).Take(MaxRules).ToList();
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", RulesKey, ImportRules.ToJson(rules));
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    /// <summary>Back to the guesses for each column, and no filters (instead of the saved rule).</summary>
+    private void StartOver()
+    {
+        _roles = ImportMapping.Guess(Data.Header);
+        _filters = [new()];
+        _ruleNote = null;
         Rebuild();
     }
 
@@ -287,18 +339,9 @@
 
     private async Task Finish()
     {
-        try
-        {
-            await JS.InvokeVoidAsync("localStorage.setItem", StorageKey + Signature(Data.Header), string.Join(",", _roles));
-        }
-        catch (JSException)
-        {
-        }
+        await SaveRule();
         Dialog.Close(DialogResult.Ok(_result!));
     }
-
-    private static string Signature(IReadOnlyList<string> header) =>
-        string.Join("|", header.Select(h => h.Trim().ToLowerInvariant()));
 
     /// <summary>The groups in tree order with their level, following the parent names.</summary>
     private static IEnumerable<(ImportedGroup Group, int Level)> Tree(GroupFile file)

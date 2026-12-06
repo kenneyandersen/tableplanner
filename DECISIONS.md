@@ -406,6 +406,12 @@ Wishes noted 2026-11-10, after testing (not started):
   - On a new import a person is recognised by ID first (keeping their app ID when their name is spelt differently),
     then by name. The duplicate-person warning uses the ID when people have one. The people dialog shows ID, sign-up
     time and diet under each name, allergies in orange.
+- **Saved import rule** (2026-12-06, in the browser, for any project): importing saves what each column holds and the
+  row filters, by column heading (case and spaces ignored), as the latest of up to 20 rules (`ImportRule`,
+  `ImportRules`, localStorage "tableplanner:import-rules", roles stored by name). A new file is read with the rule that
+  knows most of its columns (at least half; the latest if tied): its roles, the others guessed, and its filters on the
+  columns the file has; the wizard says so, with "Start over" back to the guesses. Replaces the earlier per-heading
+  memory of column roles.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

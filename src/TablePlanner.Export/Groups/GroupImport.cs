@@ -46,8 +46,8 @@ public sealed class GroupImportResult
 }
 
 /// <summary>
-/// Applies the groups of a file to a project. Groups are matched by name (ignoring case and surrounding
-/// spaces) and keep their IDs, so pins, plans and preferences that refer to them stay valid.
+/// Applies the groups of a file to a project. Groups are matched by their path from the top (ignoring case and extra
+/// spaces; by name for a file without parent groups) and keep their IDs, so pins, plans and preferences stay valid.
 /// For an existing group, only the columns present in the file are changed.
 /// </summary>
 public static class GroupImport
@@ -65,13 +65,23 @@ public static class GroupImport
         var setup = project.Setup;
         var warnings = file.Warnings.ToList();
         var before = setup.Groups.ToDictionary(g => g.Id, Snapshot.Of);
-        var existingByName = ByName(setup.Groups);
+        var hasParents = file.Columns.Contains(GroupColumn.Parent);
+
+        // Groups are matched by their path from the top (names need only be unique under their parent): e.g. a row
+        // "Fri placering" in "Defence › Mobile" is that group, not another "Fri placering". A file without parent groups
+        // (one group per row) matches by name where the name is used once.
+        var existingByPath = setup.Groups.GroupBy(g => PathKey(GroupPaths.PathOf(setup, g))).ToDictionary(g => g.Key, g => g.First());
+        var paths = PathsOf(file, setup);
 
         // Update or add the groups in the file.
         var imported = new List<(ImportedGroup Row, Group Group)>();
         foreach (var row in file.Groups)
         {
-            if (existingByName.TryGetValue(row.Name, out var group))
+            var path = paths[row];
+            var group = existingByPath.GetValueOrDefault(PathKey(path));
+            if (group is null && !hasParents && setup.Groups.Where(g => GroupTree.SameName(g.Name, row.Name)).ToList() is [var only])
+                group = only;
+            if (group is not null)
                 Update(group, row, file.Columns);
             else
             {
@@ -81,6 +91,7 @@ public static class GroupImport
             }
             imported.Add((row, group));
         }
+        var importedByPath = imported.GroupBy(i => PathKey(paths[i.Row])).ToDictionary(g => g.Key, g => g.First().Group);
 
         // Remove the groups that are not in the file. A group whose row has errors is kept as it is.
         var removed = new List<GroupChange>();
@@ -104,19 +115,21 @@ public static class GroupImport
         if (file.LevelNames.Any(n => n.Length > 0) && setup.LevelNames.All(string.IsNullOrWhiteSpace))
             setup.LevelNames = [.. file.LevelNames];
 
-        // Parent groups (levels) are resolved once all groups exist too. A row with an empty parent goes to the top level.
-        if (file.Columns.Contains(GroupColumn.Parent))
+        // Parent groups (levels) are resolved once all groups exist too, by path. A row with an empty parent goes to the top level.
+        if (hasParents)
         {
-            var allByName = ByName(setup.Groups);
             foreach (var (row, group) in imported)
             {
                 Guid? parentId = null;
-                if (row.Parent is { } parentName)
+                var path = paths[row];
+                if (row.Parent is { } parentText && path.Count > 1)
                 {
-                    if (!allByName.TryGetValue(parentName, out var parent))
-                        warnings.Add(new(row.RowNumber, $"'{row.Name}' belongs to '{parentName}', but there is no group with that name. It is put at the top level."));
+                    var parentPath = path.Take(path.Count - 1).ToList();
+                    var parent = importedByPath.GetValueOrDefault(PathKey(parentPath)) ?? existingByPath.GetValueOrDefault(PathKey(parentPath));
+                    if (parent is null)
+                        warnings.Add(new(row.RowNumber, $"'{row.Name}' belongs to '{parentText}', but there is no such group. It is put at the top level."));
                     else if (!setup.CanMoveUnder(group.Id, parent.Id))
-                        warnings.Add(new(row.RowNumber, $"'{row.Name}' cannot go in '{parentName}': a group cannot be inside itself, and there can be at most {GroupTree.MaxLevels} levels. It is put at the top level."));
+                        warnings.Add(new(row.RowNumber, $"'{row.Name}' cannot go in '{parentText}': a group cannot be inside itself, and there can be at most {GroupTree.MaxLevels} levels. It is put at the top level."));
                     else
                         parentId = parent.Id;
                 }
@@ -128,7 +141,7 @@ public static class GroupImport
         }
 
         // Names: the file's list replaces the group's (people with the same name keep their ID). Names given for a parent
-        // group go to its "– Fri placering" group. The number of people grows if there are more names.
+        // group go to its "Fri placering" subgroup. The number of people grows if there are more names.
         if (file.Columns.Contains(GroupColumn.Names))
             foreach (var (row, group) in imported)
             {
@@ -168,17 +181,20 @@ public static class GroupImport
                 group.PeopleCount = Math.Max(group.PeopleCount, group.Members.Count);
             }
 
-        // Preferences are resolved once all groups exist, so a group may prefer one further down the file.
+        // Preferences are resolved once all groups exist, so a group may prefer one further down the file. A preference
+        // is a group's name, or its path ("Defence › Headquarters") when the name is used under several parents.
         if (file.HasPreferences)
         {
-            var allByName = ByName(setup.Groups);
             foreach (var (row, group) in imported)
             {
                 var preferred = new List<Guid>();
                 foreach (var name in row.Preferences)
                 {
-                    if (!allByName.TryGetValue(name, out var other))
-                        warnings.Add(new(row.RowNumber, $"'{row.Name}' would like to sit with '{name}', but there is no group with that name. It is left out."));
+                    var other = FindPreferred(setup, group, name, out var ambiguous);
+                    if (other is null)
+                        warnings.Add(new(row.RowNumber, ambiguous
+                            ? $"'{row.Name}' would like to sit with '{name}', but several groups have that name. Write it with its path, e.g. '{GroupPaths.Format(GroupPaths.PathOf(setup, setup.Groups.First(g => GroupTree.SameName(g.Name, name))))}'. It is left out."
+                            : $"'{row.Name}' would like to sit with '{name}', but there is no group with that name. It is left out."));
                     else if (other.Id == group.Id)
                         warnings.Add(new(row.RowNumber, $"'{row.Name}' lists itself as a preference. It is left out."));
                     else if (!preferred.Contains(other.Id))
@@ -192,6 +208,64 @@ public static class GroupImport
         return new GroupImportResult(changes, file.Errors, warnings);
     }
 
+    /// <summary>A path as a key: names joined, case and extra spaces ignored.</summary>
+    private static string PathKey(IReadOnlyList<string> path) =>
+        string.Join("\u0001", path.Select(n => string.Join(' ', n.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant()));
+
+    /// <summary>
+    /// Each row's full path: its parent group as written (a path "Defence › Mobile", or a name: the row in the file
+    /// with that name, else the project's group with that name, when there is one) and its own name.
+    /// </summary>
+    private static Dictionary<ImportedGroup, IReadOnlyList<string>> PathsOf(GroupFile file, EventSetup setup)
+    {
+        var paths = new Dictionary<ImportedGroup, IReadOnlyList<string>>(ReferenceEqualityComparer.Instance);
+        IReadOnlyList<string> Resolve(ImportedGroup row, int depth)
+        {
+            if (paths.TryGetValue(row, out var known))
+                return known;
+            IReadOnlyList<string> parentPath = [];
+            if (row.Parent is { } text && GroupPaths.Parse(text) is { Count: > 0 } parts)
+            {
+                if (parts.Count > 1 || depth > GroupTree.MaxLevels)
+                    parentPath = parts;
+                else if (file.Groups.Where(g => g != row && GroupTree.SameName(g.Name, parts[0])).ToList() is [var parentRow])
+                    parentPath = Resolve(parentRow, depth + 1);
+                else if (setup.Groups.Where(g => GroupTree.SameName(g.Name, parts[0])).ToList() is [var existing])
+                    parentPath = GroupPaths.PathOf(setup, existing);
+                else
+                    parentPath = parts;
+            }
+            var path = (IReadOnlyList<string>)[.. parentPath, row.Name];
+            paths[row] = path;
+            return path;
+        }
+        foreach (var row in file.Groups)
+            Resolve(row, 0);
+        return paths;
+    }
+
+    /// <summary>
+    /// The group a preference names: by path ("Defence › Headquarters"), or by name when one group has it; if several
+    /// do, the one nearest <paramref name="from"/> (under the same parent, then the same top group). Null when there is
+    /// none, with <paramref name="ambiguous"/> telling whether several groups have the name.
+    /// </summary>
+    private static Group? FindPreferred(EventSetup setup, Group from, string text, out bool ambiguous)
+    {
+        ambiguous = false;
+        var parts = GroupPaths.Parse(text);
+        if (parts.Count > 1)
+            return setup.FindByPath(parts);
+        var named = setup.Groups.Where(g => g != from && GroupTree.SameName(g.Name, text)).ToList();
+        if (named.Count <= 1)
+            return named.FirstOrDefault();
+        var near = named.Where(g => g.ParentId == from.ParentId).ToList();
+        if (near.Count != 1)
+            near = named.Where(g => setup.TopOf(g) == setup.TopOf(from)).ToList();
+        if (near.Count == 1)
+            return near[0];
+        ambiguous = true;
+        return null;
+    }
     private static void Update(Group group, ImportedGroup row, IReadOnlySet<GroupColumn> columns)
     {
         group.Name = row.Name;
@@ -234,14 +308,6 @@ public static class GroupImport
         return new GroupChange(group.Name, details.Count == 0 ? GroupChangeKind.Unchanged : GroupChangeKind.Updated, group.PeopleCount, details);
     }
 
-    /// <summary>Groups by trimmed name, ignoring case. If the project already has duplicate names, the first one wins.</summary>
-    private static Dictionary<string, Group> ByName(IEnumerable<Group> groups)
-    {
-        var byName = new Dictionary<string, Group>(StringComparer.OrdinalIgnoreCase);
-        foreach (var group in groups)
-            byName.TryAdd(group.Name.Trim(), group);
-        return byName;
-    }
 
     /// <summary>The group's names in order, for noticing a change.</summary>
     // Names and what is known about each person, so a change of e.g. allergies shows as a change of the group's people.

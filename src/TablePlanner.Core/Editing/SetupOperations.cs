@@ -526,7 +526,7 @@ public static class SetupOperations
             return;
         var other = new Group
         {
-            Name = UniqueName(project, GroupTree.FreeSeatingOf(group.Name)),
+            Name = UniqueName(project, GroupTree.FreeSeatingName, group.Id),
             ParentId = group.Id,
             PeopleCount = Math.Max(group.PeopleCount, group.Members.Count),
             Members = group.Members,
@@ -549,9 +549,10 @@ public static class SetupOperations
         return groups.All(g => g.ParentId == parentId) && parentId is { } id ? setup.FindGroup(id) : null;
     }
 
-    private static string UniqueName(EventProject project, string name)
+    /// <summary>The name, or "name 2", "name 3", … when another group under the same parent has it (names are unique among siblings).</summary>
+    private static string UniqueName(EventProject project, string name, Guid? parentId)
     {
-        var names = project.Setup.Groups.Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var names = project.Setup.Groups.Where(g => g.ParentId == parentId).Select(g => g.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var unique = name;
         for (var n = 2; names.Contains(unique); n++)
             unique = $"{name} {n}";
@@ -595,12 +596,9 @@ public static class SetupOperations
         var setup = project.Setup;
         if (!setup.HasChildren(group.Id))
             return group;
-        var otherName = GroupTree.FreeSeatingOf(group.Name);
-        var oldName = GroupTree.OldOtherOf(group.Name);
-        if (setup.ChildrenOf(group.Id).FirstOrDefault(c => !setup.HasChildren(c.Id)
-                && (c.Name.StartsWith(otherName, StringComparison.OrdinalIgnoreCase) || c.Name.StartsWith(oldName, StringComparison.OrdinalIgnoreCase))) is { } existing)
+        if (setup.ChildrenOf(group.Id).FirstOrDefault(c => !setup.HasChildren(c.Id) && GroupTree.IsFreeSeatingOf(c, group.Name)) is { } existing)
             return existing;
-        var other = new Group { Name = UniqueName(project, otherName), ParentId = group.Id, PeopleCount = 0 };
+        var other = new Group { Name = UniqueName(project, GroupTree.FreeSeatingName, group.Id), ParentId = group.Id, PeopleCount = 0 };
         setup.Groups.Insert(setup.Groups.IndexOf(group) + 1, other);
         return other;
     }

@@ -10,17 +10,21 @@ public static class GroupTree
 {
     public const int MaxLevels = 3;
 
-    /// <summary>The group for people without a group (on import), and the end of a parent group's own one (<see cref="FreeSeatingOf"/>).</summary>
+    /// <summary>
+    /// The group for people without a group (on import), and the subgroup of a parent group for its own people (in a
+    /// department but in none of its teams; a parent group has no people itself). Names need only be unique under
+    /// their parent, so every parent can have one.
+    /// </summary>
     public const string FreeSeatingName = "Fri placering";
 
     /// <summary>
-    /// The subgroup for a parent group's own people (a parent group has none itself), e.g. "Mobile – Fri placering": those
-    /// in a department but in none of its teams. Named with the parent, as group names are unique.
+    /// Whether <paramref name="child"/> is its parent's own-people group: "Fri placering", or as named before
+    /// ("&lt;parent&gt; – Fri placering", "&lt;parent&gt; – other").
     /// </summary>
-    public static string FreeSeatingOf(string parentName) => $"{parentName} – {FreeSeatingName}";
-
-    /// <summary>The name such a subgroup had before (still recognised in older projects).</summary>
-    public static string OldOtherOf(string parentName) => $"{parentName} – other";
+    public static bool IsFreeSeatingOf(Group child, string parentName) =>
+        SameName(child.Name, FreeSeatingName)
+        || child.Name.StartsWith($"{parentName} – {FreeSeatingName}", StringComparison.OrdinalIgnoreCase)
+        || child.Name.StartsWith($"{parentName} – other", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Joins the names in a group's path, e.g. "Sales › Team North".</summary>
     public const string PathSeparator = " › ";
@@ -82,6 +86,32 @@ public static class GroupTree
     /// <summary>The names from the top group down to this one, e.g. "Sales › Team North".</summary>
     public static string PathOf(this EventSetup setup, Group group) =>
         string.Join(PathSeparator, setup.AncestorsOf(group).AsEnumerable().Reverse().Select(g => g.Name).Append(group.Name));
+
+    /// <summary>
+    /// The group's name, or its path ("Defence › Mobile › Fri placering") when another group has the same name, for
+    /// messages and lists that show a group without its place in the tree.
+    /// </summary>
+    public static string DisplayName(this EventSetup setup, Group group) =>
+        setup.Groups.Count(g => string.Equals(g.Name.Trim(), group.Name.Trim(), StringComparison.OrdinalIgnoreCase)) > 1 ? setup.PathOf(group) : group.Name;
+
+    /// <summary>The group at a path of names from the top (case and spaces ignored), or null.</summary>
+    public static Group? FindByPath(this EventSetup setup, IReadOnlyList<string> path)
+    {
+        Group? group = null;
+        foreach (var name in path)
+        {
+            var parentId = group?.Id;
+            group = setup.Groups.FirstOrDefault(g => g.ParentId == parentId && SameName(g.Name, name));
+            if (group is null)
+                return null;
+        }
+        return group;
+    }
+
+    /// <summary>Group names compared as people read them: case and extra spaces ignored.</summary>
+    public static bool SameName(string a, string b) =>
+        string.Equals(string.Join(' ', a.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries)),
+            string.Join(' ', b.Split(default(char[]), StringSplitOptions.RemoveEmptyEntries)), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>All groups below this one (children, their children, …), not the group itself.</summary>
     public static List<Group> DescendantsOf(this EventSetup setup, Guid groupId)

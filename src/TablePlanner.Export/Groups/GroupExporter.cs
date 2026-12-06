@@ -32,7 +32,8 @@ public static class GroupExporter
     private static string Cell(EventSetup setup, Group group, GroupColumn column) => column switch
     {
         GroupColumn.Name => group.Name,
-        GroupColumn.Parent => setup.ParentOf(group)?.Name ?? "",
+        // By name, or by path when the name is used under several parents (the import reads both).
+        GroupColumn.Parent => setup.ParentOf(group) is { } parent ? setup.DisplayName(parent) : "",
         GroupColumn.Names => string.Join("; ", group.Members.Select(m => m.Name)),
         GroupColumn.People => setup.HasChildren(group.Id) ? "" : group.PeopleCount.ToString(CultureInfo.InvariantCulture),
         GroupColumn.ContactPerson => group.ContactPerson ?? "",
@@ -43,5 +44,5 @@ public static class GroupExporter
     };
 
     private static string PreferenceName(EventSetup setup, Group group, int rank) =>
-        rank <= group.PreferredGroupIds.Count ? setup.FindGroup(group.PreferredGroupIds[rank - 1])?.Name ?? "" : "";
+        rank <= group.PreferredGroupIds.Count && setup.FindGroup(group.PreferredGroupIds[rank - 1]) is { } preferred ? setup.DisplayName(preferred) : "";
 }

@@ -113,12 +113,15 @@ public static class SetupValidator
                 issues.Add(Error(IssueCode.PreferenceDuplicate, $"{label} lists the same preference more than once.", group.Id));
         }
 
+        // Names are unique among a group's subgroups (and among the top-level groups): "Fri placering" or "Headquarters"
+        // may be under several parents.
         var duplicateNames = setup.Groups
             .Where(g => !string.IsNullOrWhiteSpace(g.Name))
-            .GroupBy(g => g.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(g => (g.ParentId, Name: g.Name.Trim().ToLowerInvariant()))
             .Where(d => d.Count() > 1);
         foreach (var duplicate in duplicateNames)
-            issues.Add(Error(IssueCode.GroupNameDuplicate, $"Group name '{duplicate.Key}' is used {duplicate.Count()} times.", duplicate.First().Id));
+            issues.Add(Error(IssueCode.GroupNameDuplicate,
+                $"Group name '{setup.DisplayName(duplicate.First())}' is used {duplicate.Count()} times{(duplicate.Key.ParentId is null ? "" : " in the same group")}.", duplicate.First().Id));
 
         // The same person listed twice: by their ID when they have one (the same ID is surely one person; different IDs
         // are different people, whatever their names), otherwise by name (two people with one name, or a mistake).

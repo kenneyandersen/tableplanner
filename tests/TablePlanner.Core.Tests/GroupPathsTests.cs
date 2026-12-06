@@ -44,8 +44,8 @@ public class GroupPathsTests
 
         var setup = project.Setup;
         var mobile = Named(project, "Mobile");
-        Assert.Equal(["Mobile – Fri placering", "Team Phoenix"], setup.ChildrenOf(mobile.Id).Select(g => g.Name).Order());
-        Assert.Equal(4, Named(project, "Mobile – Fri placering").PeopleCount);
+        Assert.Equal(["Fri placering", "Team Phoenix"], setup.ChildrenOf(mobile.Id).Select(g => g.Name).Order());
+        Assert.Equal(4, Named(project, "Fri placering").PeopleCount);
         Assert.Equal(3, Named(project, "Team Phoenix").PeopleCount);
         Assert.Equal(0, mobile.PeopleCount);
     }
@@ -65,7 +65,7 @@ public class GroupPathsTests
     }
 
     [Fact]
-    public void A_name_used_under_another_parent_gets_the_parent_added_and_empty_parents_are_removed()
+    public void A_name_may_be_used_under_another_parent_and_empty_parents_are_removed()
     {
         var project = new EventProject();
         var defence = SetupOperations.AddGroup(project, "Defence", 0);
@@ -76,12 +76,12 @@ public class GroupPathsTests
         var moved = GroupPaths.MoveTo(project, hq.Id, ["Healthcare", "Headquarters", "Symbology"]);
 
         Assert.Equal("Symbology", moved.Name);
-        Assert.Equal("Headquarters (Healthcare)", project.Setup.ParentOf(moved)!.Name);
+        Assert.Equal("Headquarters", project.Setup.ParentOf(moved)!.Name);
         Assert.Empty(Validation.SetupValidator.Validate(project.Setup).Errors);
 
         // Moving the only group out of a parent removes the parent when it has nobody left.
         GroupPaths.MoveTo(project, moved.Id, ["Healthcare", "Symbology"]);
-        Assert.DoesNotContain(project.Setup.Groups, g => g.Name == "Headquarters (Healthcare)");
+        Assert.DoesNotContain(project.Setup.Groups, g => g.Name == "Headquarters" && g.ParentId == health.Id);
     }
 
     [Fact]

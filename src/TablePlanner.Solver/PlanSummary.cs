@@ -1,3 +1,4 @@
+using TablePlanner.Core.Model;
 using TablePlanner.Core.Validation;
 
 namespace TablePlanner.Solver;
@@ -115,31 +116,34 @@ public sealed class PlanSummary
         // Three tiers: serious (people without seats, a broken pin, a group split across floors or far apart, a main
         // group split across floors), warnings (a parent group spread over the room) and minor (a small part of a group
         // alone at a table). Listed serious first.
+        // A group's name in a warning, or its path when another group has the same name ("Defence › Fri placering").
+        string Label(Guid id, string name) => problem.Setup.FindGroup(id) is { } group ? problem.Setup.DisplayName(group) : name;
+
         var issues = new List<PlanIssue>();
         foreach (var g in groups)
         {
             if (g.Placed == 0)
-                issues.Add(new(IssueSeverity.Error, $"'{g.Name}' ({g.PeopleCount}) has no seats.", g.GroupId));
+                issues.Add(new(IssueSeverity.Error, $"'{Label(g.GroupId, g.Name)}' ({g.PeopleCount}) has no seats.", g.GroupId));
             else if (g.Placed < g.PeopleCount)
-                issues.Add(new(IssueSeverity.Error, $"Only {g.Placed} of {g.PeopleCount} in '{g.Name}' have seats.", g.GroupId));
+                issues.Add(new(IssueSeverity.Error, $"Only {g.Placed} of {g.PeopleCount} in '{Label(g.GroupId, g.Name)}' have seats.", g.GroupId));
             if (g.BreaksHardRule)
-                issues.Add(new(IssueSeverity.Error, $"'{g.Name}' is not where its pin or the floor rule says.", g.GroupId));
+                issues.Add(new(IssueSeverity.Error, $"'{Label(g.GroupId, g.Name)}' is not where its pin or the floor rule says.", g.GroupId));
             if (g.FloorCount > 1)
-                issues.Add(new(IssueSeverity.Error, $"'{g.Name}' is split across {g.FloorCount} floors.", g.GroupId));
+                issues.Add(new(IssueSeverity.Error, $"'{Label(g.GroupId, g.Name)}' is split across {g.FloorCount} floors.", g.GroupId));
             else if (g.HasDistantParts)
                 issues.Add(new(IssueSeverity.Error,
-                    $"'{g.Name}' is split over tables that are not next to each other ({g.PeopleApart} of {g.Placed} away from the rest).", g.GroupId));
+                    $"'{Label(g.GroupId, g.Name)}' is split over tables that are not next to each other ({g.PeopleApart} of {g.Placed} away from the rest).", g.GroupId));
             else if (g.SmallParts > 0)
-                issues.Add(new(IssueSeverity.Minor, $"'{g.Name}' has a small part of its group alone at a table.", g.GroupId));
+                issues.Add(new(IssueSeverity.Minor, $"'{Label(g.GroupId, g.Name)}' has a small part of its group alone at a table.", g.GroupId));
         }
 
         // Parent groups: spread over floors (serious) or over parts of the room that are not next to each other.
         foreach (var p in parents.OrderBy(p => p.Level))
         {
             if (p.FloorCount > 1)
-                issues.Add(new(IssueSeverity.Error, $"'{p.Name}' is split across {p.FloorCount} floors ({p.PeopleApart} of {p.Placed} away from the rest).", p.GroupId));
+                issues.Add(new(IssueSeverity.Error, $"'{Label(p.GroupId, p.Name)}' is split across {p.FloorCount} floors ({p.PeopleApart} of {p.Placed} away from the rest).", p.GroupId));
             else if (p.IsSpread)
-                issues.Add(new(IssueSeverity.Warning, $"'{p.Name}' is spread over parts of the room that are not next to each other ({p.PeopleApart} of {p.Placed} away from the rest).", p.GroupId));
+                issues.Add(new(IssueSeverity.Warning, $"'{Label(p.GroupId, p.Name)}' is spread over parts of the room that are not next to each other ({p.PeopleApart} of {p.Placed} away from the rest).", p.GroupId));
         }
         issues = [.. issues.OrderByDescending(i => i.Severity)];
 

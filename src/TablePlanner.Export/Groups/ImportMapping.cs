@@ -221,7 +221,7 @@ public static class ImportMapping
     /// <item>With level columns and/or person names: each row's group is its path of levels, ending with the group name if
     /// given (e.g. Sales › North). A row with a person's name adds that person (and, with a number, their party) to the
     /// group; a row without one is the group itself, with its number of people. Rows may mix both. Someone only in a
-    /// department, not a team, goes to the department's "– Fri placering" group.</item>
+    /// department, not a team, goes to the department's subgroup "Fri placering".</item>
     /// </list>
     /// </summary>
     /// <remarks>
@@ -334,10 +334,10 @@ public static class ImportMapping
                     ? $"1 person has no group, department or team, and is put in '{FreeSeatingGroup}'."
                     : $"{_withoutGroup} people have no group, department or team, and are put in '{FreeSeatingGroup}'."));
 
-            // A group that has subgroups and also people of its own: those people go to "<name> – Fri placering".
+            // A group that has subgroups and also people of its own: those people go to its subgroup "Fri placering".
             foreach (var node in _nodes.Where(n => n.HasChildren && (n.Count > 0 || n.PartyPeople > 0 || n.Names.Count > 0)).ToList())
             {
-                var other = GetOrAdd(node.Key + "\u0001other", GroupTree.FreeSeatingOf(node.Name), node.Key, node.Row);
+                var other = GetOrAdd(node.Key + "\u0001other", GroupTree.FreeSeatingName, node.Key, node.Row);
                 other.Count = node.Count;
                 other.PartyPeople = node.PartyPeople;
                 other.Names.AddRange(node.Names);
@@ -349,10 +349,6 @@ public static class ImportMapping
                 node.Dietary = null;
             }
 
-            // Group names must be unique: a name used under two parents gets its parent's name added, e.g. "North (Sales)".
-            foreach (var clash in _nodes.GroupBy(n => n.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
-                foreach (var node in clash.Skip(1))
-                    node.Name = node.ParentKey is { } p && _byKey.TryGetValue(p, out var parent) ? $"{node.Name} ({parent.Name})" : $"{node.Name} ({node.Row})";
 
             var groups = new List<ImportedGroup>();
             foreach (var node in _nodes)
@@ -364,7 +360,8 @@ public static class ImportMapping
                     _errors.Add(new(node.Row, $"'{node.Name}' has no number of people and no names, so it is left out."));
                     continue;
                 }
-                var parent = node.ParentKey is { } p ? _byKey[p].Name : null;
+                // The parent by its full path ("Defence › Mobile"): names need only be unique under their parent.
+                var parent = node.ParentKey is { } p ? GroupPaths.Format(PathOf(_byKey[p])) : null;
                 groups.Add(new ImportedGroup(node.Row, node.Name, people, node.Contact, node.Dietary, node.Colour, node.Notes, node.Preferences,
                     parent, node.Names.Count > 0 ? node.Names : null, node.People.Count > 0 ? node.People : null));
             }
@@ -474,6 +471,15 @@ public static class ImportMapping
             if (node.Preferences.Count == 0)
                 node.Preferences.AddRange(Enumerable.Range(0, roles.Count).Where(i => roles[i] == ColumnRole.Preference)
                     .Select(i => row.Cell(i).Trim()).Where(t => t.Length > 0).Take(Group.MaxPreferences));
+        }
+
+        /// <summary>The names from the top down to this node.</summary>
+        private List<string> PathOf(Node node)
+        {
+            var path = new List<string> { node.Name };
+            for (var n = node; n.ParentKey is { } p && _byKey.TryGetValue(p, out var parent); n = parent)
+                path.Insert(0, parent.Name);
+            return path;
         }
 
         private Node GetOrAdd(string key, string name, string? parentKey, int row)

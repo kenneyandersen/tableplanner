@@ -1,4 +1,6 @@
 using TablePlanner.Core;
+using TablePlanner.Core.Editing;
+using TablePlanner.Core.Validation;
 using TablePlanner.Core.Model;
 using TablePlanner.Export.Groups;
 using TablePlanner.Export.Tabular;
@@ -297,9 +299,68 @@ public class GroupImportTests
 
         GroupImport.Apply(project, Csv("Name,Parent group,People,Names\nSales,,,Dana\nTeam,Sales,4,\n"), GroupImportMode.Merge);
 
-        var other = Named(project, "Sales – Fri placering");
+        var other = project.Setup.FindByPath(["Sales", "Fri placering"])!;
         Assert.Equal(["Dana"], other.Members.Select(m => m.Name));
         Assert.Empty(Named(project, "Sales").Members);
         Assert.Empty(Core.Validation.SetupValidator.Validate(project.Setup).Errors);
+    }
+
+    /// <summary>"Headquarters" under both Defence and Healthcare, each with its own "Fri placering"; Sales prefers Defence's.</summary>
+    private static EventProject SameNamesUnderTwoParents()
+    {
+        var project = new EventProject();
+        var defence = SetupOperations.AddGroup(project, "Defence", 0);
+        var health = SetupOperations.AddGroup(project, "Healthcare", 0);
+        var hqDefence = SetupOperations.AddGroup(project, "Headquarters", 6, defence.Id);
+        SetupOperations.AddGroup(project, "Headquarters", 4, health.Id);
+        SetupOperations.AddGroup(project, "Team Halo", 5, hqDefence.Id);
+        SetupOperations.AddPeople(project, defence.Id, ["Ann"]); // to Defence's "Fri placering"
+        SetupOperations.AddPeople(project, health.Id, ["Bo"]);   // to Healthcare's
+        var sales = SetupOperations.AddGroup(project, "Sales", 3);
+        sales.PreferredGroupIds = [project.Setup.FindByPath(["Defence", "Headquarters", "Team Halo"])!.Id];
+        sales.PreferredGroupIds.Add(project.Setup.FindByPath(["Healthcare", "Headquarters"])!.Id);
+        return project;
+    }
+
+    [Fact]
+    public void The_same_name_may_be_used_under_different_parents_but_not_twice_under_one()
+    {
+        var project = SameNamesUnderTwoParents();
+
+        Assert.Empty(SetupValidator.Validate(project.Setup).Errors);
+        // Defence's, Healthcare's, and Defence › Headquarters' own (its 6 people, now it has Team Halo).
+        Assert.Equal(3, project.Setup.Groups.Count(g => g.Name == GroupTree.FreeSeatingName));
+        Assert.Equal("Defence › Headquarters", project.Setup.DisplayName(project.Setup.FindByPath(["Defence", "Headquarters"])!));
+        Assert.Equal("Sales", project.Setup.DisplayName(project.Setup.FindByPath(["Sales"])!));
+
+        SetupOperations.AddGroup(project, "headquarters ", 2, project.Setup.FindByPath(["Defence"])!.Id);
+        Assert.Contains(SetupValidator.Validate(project.Setup).Errors, e => e.Code == IssueCode.GroupNameDuplicate);
+    }
+
+    [Fact]
+    public void Exported_groups_with_the_same_names_under_different_parents_import_back_into_the_same_groups()
+    {
+        var project = SameNamesUnderTwoParents();
+        var ids = project.Setup.Groups.ToDictionary(g => project.Setup.PathOf(g), g => g.Id);
+
+        var file = GroupFile.Read("groups.csv", GroupExporter.ToCsv(project.Setup));
+        var result = GroupImport.Apply(project, file, GroupImportMode.Replace);
+
+        Assert.Empty(file.Errors);
+        Assert.Empty(result.Warnings);
+        Assert.Equal(ids, project.Setup.Groups.ToDictionary(g => project.Setup.PathOf(g), g => g.Id));
+        Assert.All(result.Changes, c => Assert.Equal(GroupChangeKind.Unchanged, c.Kind));
+        var sales = project.Setup.FindByPath(["Sales"])!;
+        Assert.Equal([ids["Defence › Headquarters › Team Halo"], ids["Healthcare › Headquarters"]], sales.PreferredGroupIds);
+    }
+
+    [Fact]
+    public void A_wish_naming_a_group_used_under_several_parents_asks_for_its_path()
+    {
+        var project = SameNamesUnderTwoParents();
+
+        var result = GroupImport.Apply(project, Csv("Name,People,Preference 1\nSales,3,Headquarters\n"), GroupImportMode.Merge);
+
+        Assert.Contains(result.Warnings, w => w.Text.Contains("several groups have that name") && w.Text.Contains("Headquarters"));
     }
 }

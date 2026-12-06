@@ -114,10 +114,13 @@ public sealed partial class GroupFile
 
         var groups = new List<ImportedGroup>();
         var skipped = new List<string>();
+        // A name may be used once under each parent group (by its name or path, as written in the file).
         var rowsByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        string NameKey(TabularRow row, string name) => $"{Text(row, GroupColumn.Parent)}|{name}";
 
         // Groups named as another row's parent group have their people in their subgroups, so they need no number.
-        var parentNames = data.Rows.Where(r => !r.IsBlank).Select(r => Text(r, GroupColumn.Parent)).Where(p => p.Length > 0)
+        // (A parent may be written as a path, "Defence › Mobile": its own name is the last.)
+        var parentNames = data.Rows.Where(r => !r.IsBlank).Select(r => Core.Editing.GroupPaths.Parse(Text(r, GroupColumn.Parent))).Where(p => p.Count > 0).Select(p => p[^1])
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         foreach (var row in data.Rows)
@@ -129,7 +132,7 @@ public sealed partial class GroupFile
             var rowErrors = new List<string>();
             if (name.Length == 0)
                 rowErrors.Add("the name is missing.");
-            else if (rowsByName.TryGetValue(name, out var firstRow))
+            else if (rowsByName.TryGetValue(NameKey(row, name), out var firstRow))
                 rowErrors.Add($"'{name}' is already on row {firstRow}.");
 
             var peopleText = Text(row, GroupColumn.People);
@@ -163,7 +166,7 @@ public sealed partial class GroupFile
                 .Where(p => p.Length > 0)
                 .ToList();
 
-            rowsByName[name] = row.RowNumber;
+            rowsByName[NameKey(row, name)] = row.RowNumber;
             groups.Add(new ImportedGroup(row.RowNumber, name, people!.Value,
                 Optional(row, GroupColumn.ContactPerson), Optional(row, GroupColumn.DietaryInfo), colour,
                 Optional(row, GroupColumn.Notes), preferences, Optional(row, GroupColumn.Parent), columnIndex.ContainsKey(GroupColumn.Names) ? names : null));

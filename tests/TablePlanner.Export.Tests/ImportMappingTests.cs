@@ -68,9 +68,9 @@ public class ImportMappingTests
         Assert.Equal("Salg › Nord › Key accounts", setup.PathOf(keyAccounts));
         Assert.Equal(["Anna Holm", "Bo Jensen"], keyAccounts.Members.Select(m => m.Name));
         Assert.Equal("Bo Jensen: vegetar", keyAccounts.DietaryInfo);
-        // Carl is in team Nord, which has a subteam, so he goes to "Nord – Fri placering"; Frida only in Salg goes to "Salg – Fri placering".
-        Assert.Equal(["Carl Nielsen"], Named(project, "Nord – Fri placering").Members.Select(m => m.Name));
-        Assert.Equal(["Frida Salgschef"], Named(project, "Salg – Fri placering").Members.Select(m => m.Name));
+        // Carl is in team Nord, which has a subteam, so he goes to Nord's "Fri placering"; Frida, only in Salg, to Salg's.
+        Assert.Equal(["Carl Nielsen"], setup.FindByPath(["Salg", "Nord", "Fri placering"])!.Members.Select(m => m.Name));
+        Assert.Equal(["Frida Salgschef"], setup.FindByPath(["Salg", "Fri placering"])!.Members.Select(m => m.Name));
         // Økonomi has no teams, so it is a group of its own with 4 people.
         Assert.Equal(4, Named(project, "Økonomi").PeopleCount);
         Assert.Equal(13, setup.Groups.Sum(g => g.PeopleCount));
@@ -311,7 +311,7 @@ public class ImportMappingTests
         var file = ImportMapping.Build(data, [ColumnRole.Level1, ColumnRole.GroupName, ColumnRole.PersonName], nameRules: rules);
 
         var phoenix = file.Groups.Single(g => g.Name == "Team Phoenix");
-        Assert.Equal("Mobile", phoenix.Parent);
+        Assert.Equal("Defence › Mobile", phoenix.Parent); // the parent by its path
         Assert.Equal(["Ann", "Bo"], phoenix.Names);
         Assert.Equal(["Cy", "Di"], file.Groups.Single(g => g.Name == "GRIT").Names);
         Assert.Contains(file.Warnings, w => w.Text.Contains("rules moved 3 rows"));

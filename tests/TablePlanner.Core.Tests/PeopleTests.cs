@@ -68,7 +68,7 @@ public class PeopleTests
         var holder = SetupOperations.AddPeople(project, sales.Id, ["Dana", "Eli"]);
         var again = SetupOperations.AddPeople(project, sales.Id, ["Finn"]);
 
-        Assert.Equal("Sales – Fri placering", holder.Name);
+        Assert.Equal("Fri placering", holder.Name);
         Assert.Same(holder, again);
         Assert.Equal(sales.Id, holder.ParentId);
         Assert.Equal(3, holder.PeopleCount);

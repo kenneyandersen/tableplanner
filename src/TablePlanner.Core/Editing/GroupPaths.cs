@@ -100,7 +100,7 @@ public static class GroupPaths
             if (found is null)
             {
                 // Made at the top and then moved under its parent, so a parent that had people of its own passes them
-                // to its "– Fri placering" group (a parent group has none).
+                // to its "Fri placering" subgroup (a parent group has none).
                 found = new Group { Name = UniqueName(setup, name, parent), PeopleCount = 0 };
                 setup.Groups.Add(found);
                 if (parent is not null)
@@ -135,7 +135,7 @@ public static class GroupPaths
             child.ParentId = into.Id;
         if (from.PeopleCount > 0 || from.Members.Count > 0)
         {
-            // People go to the group itself, or to its "– Fri placering" group when it is a parent.
+            // People go to the group itself, or to its "Fri placering" subgroup when it is a parent.
             var holder = setup.HasChildren(into.Id) ? SetupOperations.HolderFor(project, into) : into;
             holder.PeopleCount += Math.Max(from.PeopleCount, from.Members.Count);
             holder.Members.AddRange(from.Members);
@@ -172,19 +172,17 @@ public static class GroupPaths
         }
     }
 
-    /// <summary>The child of <paramref name="parent"/> (or a top-level group) called <paramref name="name"/>, also as "name (Parent)".</summary>
+    /// <summary>The child of <paramref name="parent"/> (or a top-level group) called <paramref name="name"/>, also as "name (Parent)" (how older imports made names unique).</summary>
     private static Group? ChildNamed(EventSetup setup, Group? parent, string name, IReadOnlySet<Guid> except) =>
         setup.Groups.FirstOrDefault(g => g.ParentId == parent?.Id && !except.Contains(g.Id)
             && (Same(g.Name, name) || (parent is not null && Same(g.Name, $"{name} ({parent.Name})"))));
 
-    /// <summary>The name, or "name (Parent)" when another group already has it (group names are unique).</summary>
+    /// <summary>The name, or "name 2", … when another group under the same parent has it (names are unique among siblings).</summary>
     private static string UniqueName(EventSetup setup, string name, Group? parent, Group? self = null)
     {
-        bool Taken(string n) => setup.Groups.Any(g => g != self && Same(g.Name, n));
+        bool Taken(string n) => setup.Groups.Any(g => g != self && g.ParentId == parent?.Id && Same(g.Name, n));
         if (!Taken(name))
             return name;
-        if (parent is not null && !Taken($"{name} ({parent.Name})"))
-            return $"{name} ({parent.Name})";
         for (var n = 2; ; n++)
             if (!Taken($"{name} {n}"))
                 return $"{name} {n}";

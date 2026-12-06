@@ -433,6 +433,18 @@ Wishes noted 2026-11-10, after testing (not started):
 - **"– Fri placering" instead of "– other"** (2026-12-06, the user): a parent group's own people (in a department but none
   of its teams) are in "<parent> – Fri placering" (`GroupTree.FreeSeatingOf`), matching "Fri placering" for people
   without any group; older projects' "<parent> – other" groups are still recognised as that group.
+- **Group names unique only under their parent** (2026-12-06, the user: "Fri placering" needs no parent name in front;
+  we know where it is): a parent's own people are in its subgroup "Fri placering" (`GroupTree.FreeSeatingName`; older
+  "<parent> – Fri placering" / "<parent> – other" are still recognised), and "Headquarters" may be under both Defence and
+  Healthcare (the import no longer adds " (Parent)"; the clean-up tool neither).
+  - Validation: a name may be used once among a group's subgroups (and once among the top groups).
+  - Import: groups are matched by their path from the top ("Defence › Mobile › Fri placering"), or by name when the
+    file has no parent groups and one group has the name; a parent may be written as a name or a path; a wish as a
+    name (the nearest group with it: same parent, then same top group) or a path, with a warning asking for the path
+    when it stays ambiguous. Export writes a parent or wish as its path when its name is used more than once, so a
+    project exports and imports back into the same groups.
+  - Messages show the path for a name used more than once (`GroupTree.DisplayName`); `GroupTree.FindByPath`,
+    `SameName` help.
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

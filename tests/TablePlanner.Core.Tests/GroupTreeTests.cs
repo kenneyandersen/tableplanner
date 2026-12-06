@@ -96,7 +96,7 @@ public class GroupTreeTests
         SetupOperations.SetParent(project, bo.Id, ann.Id);
 
         var other = project.Setup.ChildrenOf(ann.Id).Single(g => g != bo);
-        Assert.Equal("Ann – Fri placering", other.Name);
+        Assert.Equal("Fri placering", other.Name);
         Assert.Equal(4, other.PeopleCount);
         Assert.Equal("2 vegan", other.DietaryInfo);
         Assert.Equal(0, ann.PeopleCount);

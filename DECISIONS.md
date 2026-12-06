@@ -412,7 +412,7 @@ Wishes noted 2026-11-10, after testing (not started):
   knows most of its columns (at least half; the latest if tied): its roles, the others guessed, and its filters on the
   columns the file has; the wizard says so, with "Start over" back to the guesses. Replaces the earlier per-heading
   memory of column roles.
-- **People without a group on import** (2026-12-06): no longer left out, but put in a group "Free seating"
+- **People without a group on import** (2026-12-06): no longer left out, but put in a group "Fri placering" (Danish, as the user asked)
   (`ImportMapping.FreeSeatingGroup`) at the top level, with one note in the wizard ("3 people have no group, department
   or team, and are put in 'Fri placering'"). A row without a group and without a name is still skipped.
 - **For tomorrow (noted 2026-11-11 evening)**:

@@ -1,20 +1,39 @@
-@* Confirms merging one group into another (dropped onto it on the Groups page), with the merged group's name and
-   whether to save it as a rule for the next import. *@
+@* After dropping one group on another (Groups page), or choosing "Merge into group…": put it in that group as a
+   subgroup, or merge the two (with the merged group's name). Also whether to save it as a rule for the next import. *@
 
 <MudDialog>
-    <TitleContent>Merge groups</TitleContent>
+    <TitleContent>@(AskWhat ? "Move or merge" : "Merge groups")</TitleContent>
     <DialogContent>
-        <MudText Typo="Typo.body2" Class="mb-3">
-            <b>@FromLabel</b> (@FromPeople) goes into <b>@IntoLabel</b> (@IntoPeople): its people, names, wishes, seats and
-            subgroups. You can undo this.
-        </MudText>
-        <MudTextField T="string" @bind-Value="_name" Label="Name of the merged group" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      AutoFocus="true" Immediate="true" OnKeyDown="OnKey" />
-        <MudCheckBox T="bool" @bind-Value="_saveRule" Label="Save as a rule for the next import (it then puts these rows in the merged group)" Dense="true" Class="mt-2" />
+        @if (AskWhat)
+        {
+            <MudRadioGroup T="bool" @bind-Value="_merge" Class="mb-2">
+                <MudRadio T="bool" Value="false" Color="Color.Primary">Put <b>@FromLabel</b> in <b>@IntoLabel</b> as a subgroup</MudRadio>
+                <MudRadio T="bool" Value="true" Color="Color.Primary">Merge <b>@FromLabel</b> into <b>@IntoLabel</b></MudRadio>
+            </MudRadioGroup>
+        }
+        @if (_merge)
+        {
+            <MudText Typo="Typo.body2" Class="mb-3">
+                <b>@FromLabel</b> (@FromPeople) goes into <b>@IntoLabel</b> (@IntoPeople): its people, names, wishes, seats and
+                subgroups. You can undo this.
+            </MudText>
+            <MudTextField T="string" @bind-Value="_name" Label="Name of the merged group" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          AutoFocus="true" Immediate="true" OnKeyDown="OnKey" />
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mb-1">
+                <b>@FromLabel</b> (@FromPeople) becomes a subgroup of <b>@IntoLabel</b>. If @IntoLabel has people of its own, they
+                go to its "@GroupTree.FreeSeatingName" subgroup. You can undo this.
+            </MudText>
+        }
+        <MudCheckBox T="bool" @bind-Value="_saveRule" Label="Save as a rule for the next import (it then puts these rows there)" Dense="true" Class="mt-2" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@string.IsNullOrWhiteSpace(_name)" OnClick="Merge">Merge</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_merge && string.IsNullOrWhiteSpace(_name))" OnClick="Done">
+            @(_merge ? "Merge" : "Move")
+        </MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -27,19 +46,23 @@
     [Parameter] public int IntoPeople { get; set; }
     [Parameter] public string Name { get; set; } = "";
 
-    /// <summary>The merged group's name, and whether to save the merge as a group name rule.</summary>
-    public sealed record Result(string Name, bool SaveRule);
+    /// <summary>Offer moving as a subgroup as well as merging (after a drop); otherwise only merging.</summary>
+    [Parameter] public bool AskWhat { get; set; }
+
+    /// <summary>Merge (with the name) or move in as a subgroup, and whether to save it as a group name rule.</summary>
+    public sealed record Result(bool Merge, string Name, bool SaveRule);
 
     private string _name = "";
     private bool _saveRule = true;
+    private bool _merge;
 
-    protected override void OnInitialized() => _name = Name;
+    protected override void OnInitialized() => (_name, _merge) = (Name, !AskWhat);
 
-    private void Merge() => Dialog.Close(DialogResult.Ok(new Result(_name.Trim(), _saveRule)));
+    private void Done() => Dialog.Close(DialogResult.Ok(new Result(_merge, _name.Trim(), _saveRule)));
 
     private void OnKey(KeyboardEventArgs e)
     {
         if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(_name))
-            Merge();
+            Done();
     }
 }

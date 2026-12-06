@@ -451,6 +451,10 @@ Wishes noted 2026-11-10, after testing (not started):
   target (subgroups with the same name, e.g. both "Fri placering", become one; a bottom group with people that gets
   subgroups passes its people to its "Fri placering"); one undoable step (`GroupPaths.MergeInto`). Not into one of
   its own subgroups.
+- **Moving a group into another, and a right-click menu** (2026-12-06): dropping a group on another asks "Put it in
+  … as a subgroup" (the default) or "Merge … into …"; right-clicking a group's name gives "Move to group…", "Move to top
+  level" and "Merge into group…" (a searchable tree to pick from). A move onto a group that has one of the same name
+  merges them (and says so). Both can be saved as group name rules. (`GroupPaths.MoveTo`, `MergeInto`.)
 - **SDK pinned to .NET 10** (2026-12-06, the deploy failed): GitHub's runner image now has .NET SDK 11, which `dotnet`
   picks without a pin, so `dotnet workload install wasm-tools` installed the .NET 11 tools and publishing (net10.0)
   failed with NETSDK1147 (needs wasm-tools-net10). `global.json` pins the SDK to 10.0.x (latest feature band).

@@ -127,7 +127,8 @@
                 <MudTd>
                     @* Drag a group by its handle onto another group's name to merge it into that one (after confirming). *@
                     <div class="d-flex align-center merge-target @(_dropOn == id && _dragging is { } d && d != id ? "drop-over" : null)" style="padding-left: @((context.Level - 1) * 24)px"
-                         @ondragenter="() => _dropOn = id" @ondragover:preventDefault="true" @ondrop="() => DropOn(id)" @ondrop:preventDefault="true">
+                         @ondragenter="() => _dropOn = id" @ondragover:preventDefault="true" @ondrop="() => DropOn(id)" @ondrop:preventDefault="true"
+                         @oncontextmenu="e => OpenGroupMenu(e, id)" @oncontextmenu:preventDefault="true">
                         <span class="merge-handle" draggable="true" data-drag-group="true" title="Drag onto another group to merge them"
                               @ondragstart="() => _dragging = id" @ondragend="() => (_dragging, _dropOn) = (null, null)">
                             <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Size="Size.Small" />
@@ -250,45 +251,93 @@
             <IssuesPanel Setup="setup" />
         </div>
     </MudContainer>
+    @* Right-click on a group: move it into another group, to the top level, or merge it into another. *@
+    @if (_groupMenu is { } menu && Session.Project?.Setup.FindGroup(menu.GroupId) is { } menuGroup)
+    {
+        <div class="context-backdrop" @onclick="() => _groupMenu = null" @oncontextmenu="() => _groupMenu = null" @oncontextmenu:preventDefault="true"></div>
+        <MudPaper Class="context-menu" Elevation="8" Style="@($"left: {Formatting.Svg(menu.X)}px; top: {Formatting.Svg(menu.Y)}px")">
+            <div class="context-heading">@menuGroup.Name</div>
+            <div class="context-item" @onclick="() => PickAndMove(menu.GroupId, merge: false)">Move to group…</div>
+            @if (menuGroup.ParentId is not null)
+            {
+                <div class="context-item" @onclick="async () => { _groupMenu = null; await MoveToTop(menu.GroupId); }">Move to top level</div>
+            }
+            <div class="context-item" @onclick="() => PickAndMove(menu.GroupId, merge: true)">Merge into group…</div>
+        </MudPaper>
+    }
 </ProjectLoader>
 
 @code {
-    // ---- Merging by drag and drop ----
+    // ---- Moving and merging: by drag and drop, or from a group's right-click menu ----
 
     // The group being dragged by its handle, and the group it is over.
     private Guid? _dragging;
     private Guid? _dropOn;
 
-    /// <summary>A group dropped onto another: asks to confirm (and for the name), then merges it in as one undoable step.</summary>
+    /// <summary>A group dropped onto another: asks whether to put it in as a subgroup or merge them, then does it.</summary>
     private async Task DropOn(Guid intoId)
     {
         var fromId = _dragging;
         (_dragging, _dropOn) = (null, null);
+        if (fromId is { } id && id != intoId)
+            await MoveOrMerge(id, intoId, askWhat: true);
+    }
+
+    /// <summary>
+    /// Confirms and does a move into <paramref name="intoId"/> as a subgroup, or a merge into it (with a name), as one
+    /// undoable step; optionally saved as a group name rule for the next import.
+    /// </summary>
+    private async Task MoveOrMerge(Guid id, Guid intoId, bool askWhat)
+    {
         var setup = Session.Project!.Setup;
-        if (fromId is not { } id || id == intoId || setup.FindGroup(id) is not { } from || setup.FindGroup(intoId) is not { } into)
+        if (setup.FindGroup(id) is not { } from || setup.FindGroup(intoId) is not { } into)
             return;
         if (setup.DescendantsOf(id).Any(g => g.Id == intoId))
         {
-            Snackbar.Add($"'{from.Name}' cannot be merged into one of its own subgroups.", Severity.Warning);
+            Snackbar.Add($"'{from.Name}' cannot go into one of its own subgroups.", Severity.Warning);
             return;
         }
         int People(Group g) => setup.HasChildren(g.Id) ? setup.PeopleIn(g) : g.PeopleCount;
-        var dialog = await Dialogs.ShowAsync<MergeGroupsDialog>("Merge groups", new DialogParameters<MergeGroupsDialog>
+        var dialog = await Dialogs.ShowAsync<MergeGroupsDialog>(askWhat ? "Move or merge" : "Merge groups", new DialogParameters<MergeGroupsDialog>
         {
             { d => d.FromLabel, setup.PathOf(from) }, { d => d.IntoLabel, setup.PathOf(into) },
             { d => d.FromPeople, People(from) }, { d => d.IntoPeople, People(into) }, { d => d.Name, into.Name },
+            { d => d.AskWhat, askWhat },
         });
         if (await dialog.Result is not { Canceled: false, Data: MergeGroupsDialog.Result choice })
             return;
+        if (choice.Merge)
+            await Apply(id, "Merge groups", p => GroupPaths.MergeInto(p, id, intoId, choice.Name), choice.SaveRule, $"Merged into '{choice.Name}'.");
+        else
+            await Apply(id, "Move group", p => GroupPaths.MoveTo(p, id, [.. GroupPaths.PathOf(p.Setup, p.Setup.FindGroup(intoId)!), from.Name]),
+                choice.SaveRule, $"'{from.Name}' is now in '{into.Name}'.");
+    }
 
-        var fromPath = GroupPaths.AsImported(GroupPaths.PathOf(setup, from));
-        IReadOnlyList<string>? mergedPath = null;
+    /// <summary>Moves a group to the top level (no parent group).</summary>
+    private async Task MoveToTop(Guid id)
+    {
+        if (Session.Project!.Setup.FindGroup(id) is not { } group)
+            return;
+        await Apply(id, "Move group", p => GroupPaths.MoveTo(p, id, [group.Name]), saveRule: true, $"'{group.Name}' is now at the top level.");
+    }
+
+    /// <summary>
+    /// Does a move or merge as one undoable step and reports it (a move onto a group with the same name merges them).
+    /// The change is saved as a group name rule (from the path as imported) when asked.
+    /// </summary>
+    private async Task Apply(Guid id, string description, Func<EventProject, Group> change, bool saveRule, string done)
+    {
+        var setup = Session.Project!.Setup;
+        var fromPath = GroupPaths.AsImported(GroupPaths.PathOf(setup, setup.FindGroup(id)!));
+        IReadOnlyList<string>? newPath = null;
+        var merged = false;
         try
         {
-            Session.History!.Execute("Merge groups", p =>
+            Session.History!.Execute(description, p =>
             {
-                var merged = GroupPaths.MergeInto(p, id, intoId, choice.Name);
-                mergedPath = GroupPaths.PathOf(p.Setup, merged);
+                var result = change(p);
+                newPath = GroupPaths.PathOf(p.Setup, result);
+                merged = result.Id != id;
             });
         }
         catch (InvalidOperationException ex)
@@ -297,10 +346,40 @@
             return;
         }
         _selected.Remove(id);
-        if (choice.SaveRule && mergedPath is not null)
-            await NameRules.SaveAsync(GroupPaths.WithRule(await NameRules.LoadAsync(), new GroupNameRule(fromPath, mergedPath)));
-        Snackbar.Add($"Merged into '{choice.Name}'.", Severity.Success);
+        if (saveRule && newPath is not null)
+            await NameRules.SaveAsync(GroupPaths.WithRule(await NameRules.LoadAsync(), new GroupNameRule(fromPath, newPath)));
+        Snackbar.Add(merged && description == "Move group" ? $"{done} It was merged with the group of the same name there." : done, Severity.Success);
     }
+
+    // ---- Right-click menu on a group ----
+
+    private (Guid GroupId, double X, double Y)? _groupMenu;
+
+    private void OpenGroupMenu(MouseEventArgs e, Guid id) => _groupMenu = (id, e.ClientX, e.ClientY);
+
+    private async Task PickAndMove(Guid id, bool merge)
+    {
+        _groupMenu = null;
+        var setup = Session.Project!.Setup;
+        if (setup.FindGroup(id) is not { } group)
+            return;
+        var exclude = setup.DescendantsOf(id).Select(g => g.Id).Append(id).ToHashSet();
+        if (!merge && setup.ParentOf(group) is { } parent)
+            exclude.Add(parent.Id); // already there
+        var picker = await Dialogs.ShowAsync<GroupPickerDialog>(merge ? "Merge into group" : "Move to group", new DialogParameters<GroupPickerDialog>
+        {
+            { d => d.Setup, setup }, { d => d.Exclude, exclude }, { d => d.ParentsOnly, !merge },
+            { d => d.Title, merge ? $"Merge '{group.Name}' into …" : $"Move '{group.Name}' to …" },
+        }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (await picker.Result is not { Canceled: false, Data: Guid target })
+            return;
+        if (merge)
+            await MoveOrMerge(id, target, askWhat: false);
+        else
+            await Apply(id, "Move group", p => GroupPaths.MoveTo(p, id, [.. GroupPaths.PathOf(p.Setup, p.Setup.FindGroup(target)!), group.Name]),
+                saveRule: true, $"'{group.Name}' is now in '{setup.FindGroup(target)?.Name}'.");
+    }
+
 
     /// <summary>
     /// Splits, renames, moves or merges groups by a new path each (<see cref="GroupCleanupDialog"/>), as one undoable

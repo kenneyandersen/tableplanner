@@ -414,3 +414,8 @@ code {
 .merge-handle { cursor: grab; color: var(--mud-palette-text-disabled); display: inline-flex; margin-right: 2px; }
 .merge-handle:hover { color: var(--mud-palette-text-secondary); }
 .merge-target.drop-over { outline: 2px dashed var(--mud-palette-primary); outline-offset: 2px; border-radius: 4px; }
+
+/* Groups page: picking a group to move a group to, or merge it into. */
+.group-picker { max-height: 55vh; overflow-y: auto; }
+.group-picker .group-picker-item { padding: 5px 8px; cursor: pointer; border-radius: 4px; font-size: 0.875rem; }
+.group-picker .group-picker-item:hover { background: var(--mud-palette-action-default-hover); }

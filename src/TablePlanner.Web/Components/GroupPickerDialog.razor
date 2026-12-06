@@ -1,0 +1,45 @@
+@* Picks a group from the tree (with a search), e.g. where to move a group or what to merge it into. Groups in
+   Exclude (the group itself and its subgroups) are not offered. Returns the chosen group's ID. *@
+
+<MudDialog>
+    <TitleContent>@Title</TitleContent>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_search" Placeholder="Find a group" Immediate="true" Clearable="true" AutoFocus="true"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Margin="Margin.Dense" Class="mb-2" />
+        <div class="group-picker">
+            @foreach (var (group, level) in Shown())
+            {
+                var id = group.Id;
+                <div class="group-picker-item" style="padding-left: @(string.IsNullOrWhiteSpace(_search) ? (level - 1) * 18 + 8 : 8)px"
+                     @onclick="() => Dialog.Close(DialogResult.Ok(id))">
+                    @if (!string.IsNullOrWhiteSpace(_search) && Setup.ParentOf(group) is not null)
+                    {
+                        <span class="mud-text-secondary">@Setup.PathOf(Setup.ParentOf(group)!) › </span>
+                    }
+                    @group.Name
+                    <span class="mud-text-secondary">(@(Setup.HasChildren(id) ? Setup.PeopleIn(group) : group.PeopleCount))</span>
+                </div>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Cancel</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+
+    [Parameter, EditorRequired] public EventSetup Setup { get; set; } = null!;
+    [Parameter] public string Title { get; set; } = "Choose a group";
+    [Parameter] public IReadOnlySet<Guid> Exclude { get; set; } = new HashSet<Guid>();
+
+    /// <summary>Only groups that can hold subgroups (not at the deepest level), for moving a group into one.</summary>
+    [Parameter] public bool ParentsOnly { get; set; }
+
+    private string? _search;
+
+    private IEnumerable<(Group Group, int Level)> Shown() => Setup.InTreeOrder()
+        .Where(x => !Exclude.Contains(x.Group.Id) && (!ParentsOnly || x.Level < GroupTree.MaxLevels))
+        .Where(x => string.IsNullOrWhiteSpace(_search) || Setup.PathOf(x.Group).Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase));
+}

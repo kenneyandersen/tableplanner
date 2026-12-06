@@ -425,4 +425,25 @@ public class SetupOperationsTests
         Assert.Equal(0, table.EndSeats);
         Assert.Empty(table.DisabledSeats);
     }
+
+    [Fact]
+    public void All_groups_are_removed_with_their_pins_and_seats()
+    {
+        var (project, floor) = NewProject();
+        var table = new Table { Number = 1, SeatsPerSide = 4 };
+        floor.Tables.Add(table);
+        var a = SetupOperations.AddGroup(project, "A", 2);
+        SetupOperations.AddGroup(project, "B", 3);
+        project.CurrentAssignment.Seats.Add(new SeatAssignment(new SeatId(table.Id, 0), a.Id));
+        project.Setup.Pins.Add(new Pin { GroupId = a.Id, Scope = PinScope.Table, TableId = table.Id });
+        project.SavedAssignments.Add(new SavedAssignment { Name = "Kept" });
+
+        var count = SetupOperations.RemoveAllGroups(project);
+
+        Assert.Equal(2, count);
+        Assert.Empty(project.Setup.Groups);
+        Assert.Empty(project.Setup.Pins);
+        Assert.Empty(project.CurrentAssignment.Seats);
+        Assert.Single(project.SavedAssignments);
+    }
 }

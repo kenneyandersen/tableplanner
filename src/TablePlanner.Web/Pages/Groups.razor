@@ -39,6 +39,12 @@
                 <MudMenuItem OnClick="@(() => Export("csv"))">CSV (.csv)</MudMenuItem>
             </MudMenu>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddGroup">Add group</MudButton>
+            @if (setup.Groups.Count > 0)
+            {
+                <MudMenu Icon="@Icons.Material.Filled.MoreVert" AriaLabel="More" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                    <MudMenuItem Icon="@Icons.Material.Filled.DeleteSweep" OnClick="DeleteAllGroups">Delete all groups…</MudMenuItem>
+                </MudMenu>
+            }
         </MudStack>
 
         @* With groups selected: put them in a new parent group, or move them under another one (or to the top). *@
@@ -239,6 +245,20 @@
 </ProjectLoader>
 
 @code {
+    /// <summary>Removes every group (and their seats in the plan), after asking; undoable.</summary>
+    private async Task DeleteAllGroups()
+    {
+        var count = Session.Project!.Setup.Groups.Count;
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Delete all groups?",
+            $"Delete all {count} groups, with their people, wishes and seats in the plan? Saved plans are kept. You can undo this.",
+            yesText: $"Delete all {count}", cancelText: "Cancel");
+        if (confirmed != true)
+            return;
+        Session.History!.Execute("Delete all groups", p => SetupOperations.RemoveAllGroups(p));
+        _selected.Clear();
+        Snackbar.Add($"{count} groups deleted. Undo (Ctrl+Z) brings them back.", Severity.Info);
+    }
+
     private void NameLevel(int level, string? name) =>
         Session.History!.Execute("Name level", p => SetupOperations.SetLevelName(p, level, name));
 

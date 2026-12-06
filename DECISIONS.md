@@ -390,6 +390,9 @@ Wishes noted 2026-11-10, after testing (not started):
   every line; each line lists the values among the rows the lines above keep), the values with their row counts, one or more
   (trimmed, case ignored; `ImportMapping.OnlyWhere`, `ValuesIn`). The groups and preview follow the filter; going
   forward from step 1 again clears it.
+- **Delete all groups** (2026-12-06): a ⋮ menu on the Groups page, "Delete all groups…" after a confirmation with the
+  count; removes the groups with their pins and seats in the current plan (saved plans are kept); undoable
+  (`SetupOperations.RemoveAllGroups`).
 - **For tomorrow (noted 2026-11-11 evening)**:
   - Solver rethink (see the level-by-level method above). Care: keeping large groups together must not split a main
     group because its subgroups want to sit together (or near other groups); a main group's unity comes first.

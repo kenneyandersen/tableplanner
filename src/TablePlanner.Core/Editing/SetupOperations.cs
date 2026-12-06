@@ -574,6 +574,16 @@ public static class SetupOperations
         project.CurrentAssignment.Seats.RemoveAll(s => s.GroupId == groupId);
     }
 
+    /// <summary>Removes every group, with their pins and seats in the current plan (saved plans are kept). Returns how many.</summary>
+    public static int RemoveAllGroups(EventProject project)
+    {
+        var count = project.Setup.Groups.Count;
+        project.Setup.Groups.Clear();
+        project.Setup.Pins.Clear();
+        project.CurrentAssignment.Seats.Clear();
+        return count;
+    }
+
     // ---- People (names in groups) ----
 
     /// <summary>

@@ -455,6 +455,11 @@ Wishes noted 2026-11-10, after testing (not started):
   … as a subgroup" (the default) or "Merge … into …"; right-clicking a group's name gives "Move to group…", "Move to top
   level" and "Merge into group…" (a searchable tree to pick from). A move onto a group that has one of the same name
   merges them (and says so). Both can be saved as group name rules. (`GroupPaths.MoveTo`, `MergeInto`.)
+- **Exporting a row per person** (2026-12-06): the Groups page's Export menu has a row per group (as before: names in one
+  cell, with wishes, contact, colour, notes) or a row per person: "Level 1" … (the group's path), "Person", "Person ID",
+  "Signed up", "Dietary requirements", "Allergies", and "People" on a row without a name for a group's unnamed people
+  (`GroupExporter.ToPersonRows`). The import wizard guesses these columns, so it reads back into the same groups and
+  people (tested).
 - **SDK pinned to .NET 10** (2026-12-06, the deploy failed): GitHub's runner image now has .NET SDK 11, which `dotnet`
   picks without a pin, so `dotnet workload install wasm-tools` installed the .NET 11 tools and publishing (net10.0)
   failed with NETSDK1147 (needs wasm-tools-net10). `global.json` pins the SDK to 10.0.x (latest feature band).

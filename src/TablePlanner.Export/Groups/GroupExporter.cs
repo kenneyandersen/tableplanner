@@ -45,4 +45,45 @@ public static class GroupExporter
 
     private static string PreferenceName(EventSetup setup, Group group, int rank) =>
         rank <= group.PreferredGroupIds.Count && setup.FindGroup(group.PreferredGroupIds[rank - 1]) is { } preferred ? setup.DisplayName(preferred) : "";
+
+    // ---- One row per person ----
+
+    public static byte[] ToPersonCsv(EventSetup setup) => CsvFile.Write(ToPersonRows(setup));
+
+    public static byte[] ToPersonXlsx(EventSetup setup)
+    {
+        var rows = ToPersonRows(setup);
+        return XlsxFile.Write("People", rows, new HashSet<int> { rows[0].Count - 1 });
+    }
+
+    /// <summary>
+    /// The header row followed by one row per named person: the group's path in "Level 1" … "Level 3", the person's
+    /// name, ID, sign-up time, dietary requirements and allergies. A group with fewer names than people gets one more
+    /// row without a name, with the number of the others ("People"). Read back by the import wizard (it guesses these
+    /// columns); groups' wishes, contact, colour and notes are only in the one-row-per-group export.
+    /// </summary>
+    public static IReadOnlyList<IReadOnlyList<string>> ToPersonRows(EventSetup setup)
+    {
+        var depth = Math.Max(1, setup.Groups.Count == 0 ? 1 : setup.Groups.Max(setup.LevelOf));
+        var rows = new List<IReadOnlyList<string>>
+        {
+            Enumerable.Range(1, depth).Select(l => $"Level {l}")
+                .Concat(["Person", "Person ID", "Signed up", "Dietary requirements", "Allergies", "People"]).ToArray(),
+        };
+        string[] Row(IReadOnlyList<string> path, string person, string key, string signedUp, string diet, string allergies, string people) =>
+            [.. Enumerable.Range(0, depth).Select(i => i < path.Count ? path[i] : ""), person, key, signedUp, diet, allergies, people];
+
+        foreach (var (group, _) in setup.InTreeOrder().Where(x => !setup.HasChildren(x.Group.Id)))
+        {
+            var path = Core.Editing.GroupPaths.PathOf(setup, group);
+            foreach (var person in group.Members)
+                rows.Add(Row(path, person.Name, person.Key ?? "",
+                    person.RegisteredAt is { } at ? at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "",
+                    person.Dietary ?? "", person.Allergies ?? "", ""));
+            var others = group.PeopleCount - group.Members.Count;
+            if (others > 0)
+                rows.Add(Row(path, "", "", "", "", "", others.ToString(CultureInfo.InvariantCulture)));
+        }
+        return rows;
+    }
 }

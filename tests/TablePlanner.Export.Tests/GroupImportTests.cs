@@ -363,4 +363,31 @@ public class GroupImportTests
 
         Assert.Contains(result.Warnings, w => w.Text.Contains("several groups have that name") && w.Text.Contains("Headquarters"));
     }
+
+    [Fact]
+    public void Groups_exported_one_row_per_person_import_back_through_the_wizard_into_the_same_groups_and_people()
+    {
+        var project = SameNamesUnderTwoParents();
+        var halo = project.Setup.FindByPath(["Defence", "Headquarters", "Team Halo"])!;
+        SetupOperations.AddPeople(project, halo.Id, ["Cy", "Di"]);
+        halo.Members[0].Key = "cy@x.dk";
+        halo.Members[0].RegisteredAt = new DateTime(2026, 11, 3, 14, 12, 0);
+        halo.Members[0].Allergies = "nuts";
+        halo.Members[1].Dietary = "vegan";
+
+        var rows = GroupExporter.ToPersonRows(project.Setup);
+        var data = new TabularData(rows[0], [.. rows.Skip(1).Select((r, i) => new TabularRow(i + 2, r))]);
+        var file = ImportMapping.Build(data, ImportMapping.Guess(data.Header));
+        var copy = new EventProject();
+        GroupImport.Apply(copy, file, GroupImportMode.Merge);
+
+        Assert.Equal(["Level 1", "Level 2", "Level 3", "Person", "Person ID", "Signed up", "Dietary requirements", "Allergies", "People"], rows[0]);
+        Assert.Empty(file.Errors);
+        string Shape(EventSetup s) => string.Join("; ", s.InTreeOrder().Where(x => !s.HasChildren(x.Group.Id))
+            .Select(x => $"{s.PathOf(x.Group)}={x.Group.PeopleCount}:{string.Join(",", x.Group.Members.Select(m => m.Name))}").Order());
+        Assert.Equal(Shape(project.Setup), Shape(copy.Setup));
+        var cy = copy.Setup.FindByPath(["Defence", "Headquarters", "Team Halo"])!.Members.Single(m => m.Name == "Cy");
+        Assert.Equal(("cy@x.dk", "nuts"), (cy.Key, cy.Allergies));
+        Assert.Equal(new DateTime(2026, 11, 3, 14, 12, 0), cy.RegisteredAt);
+    }
 }

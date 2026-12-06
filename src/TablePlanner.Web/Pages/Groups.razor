@@ -36,8 +36,10 @@
             <InputFile id="groups-import-file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                        OnChange="Import" hidden @key="_importKey" />
             <MudMenu Label="Export" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" EndIcon="@Icons.Material.Filled.ArrowDropDown">
-                <MudMenuItem OnClick="@(() => Export("xlsx"))">Excel (.xlsx)</MudMenuItem>
-                <MudMenuItem OnClick="@(() => Export("csv"))">CSV (.csv)</MudMenuItem>
+                <MudMenuItem OnClick="@(() => Export("xlsx", perPerson: false))">Excel (.xlsx), a row per group</MudMenuItem>
+                <MudMenuItem OnClick="@(() => Export("xlsx", perPerson: true))">Excel (.xlsx), a row per person</MudMenuItem>
+                <MudMenuItem OnClick="@(() => Export("csv", perPerson: false))">CSV (.csv), a row per group</MudMenuItem>
+                <MudMenuItem OnClick="@(() => Export("csv", perPerson: true))">CSV (.csv), a row per person</MudMenuItem>
             </MudMenu>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddGroup">Add group</MudButton>
             @if (setup.Groups.Count > 0)
@@ -657,13 +659,17 @@
         }
     }
 
-    private async Task Export(string format)
+    /// <summary>
+    /// Downloads the groups: a row per group (names in one cell; with wishes, contact, notes …), or a row per person
+    /// (with ID, sign-up time, diet and allergies; read back by the import wizard).
+    /// </summary>
+    private async Task Export(string format, bool perPerson)
     {
         var setup = Session.Project!.Setup;
-        var fileName = $"{Formatting.FileName(Session.Project.Name)} groups.{format}";
+        var fileName = $"{Formatting.FileName(Session.Project.Name)} {(perPerson ? "people" : "groups")}.{format}";
         var (content, contentType) = format == "csv"
-            ? (GroupExporter.ToCsv(setup), "text/csv")
-            : (GroupExporter.ToXlsx(setup), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            ? (perPerson ? GroupExporter.ToPersonCsv(setup) : GroupExporter.ToCsv(setup), "text/csv")
+            : (perPerson ? GroupExporter.ToPersonXlsx(setup) : GroupExporter.ToXlsx(setup), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         await JS.InvokeVoidAsync("tablePlanner.downloadFile", fileName, contentType, content);
     }
 }
